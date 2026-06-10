@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "694005031571",
+    "project_id": "pikiew",
+    "storage_bucket": "pikiew.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:694005031571:android:527eb6ba52a530b333a366",
+        "android_client_info": {
+          "package_name": "com.example.pikiew"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDI0zyQ4AxeOjdIV2rEdvtJDnUw-8XPR3M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

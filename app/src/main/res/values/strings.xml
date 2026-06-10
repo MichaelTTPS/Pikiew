@@ -1,0 +1,171 @@
+<resources>
+    <string name="app_name">Pikiew</string>
+
+    <!-- General -->
+    <string name="back">Volver</string>
+    <string name="cancel_button">Cancelar</string>
+    <string name="save_button">Guardar</string>
+    <string name="publish_button">Publicar</string>
+    <string name="error_prefix">Error: %1$s</string>
+    <string name="loading">Cargando…</string>
+    <string name="accept">Aceptar</string>
+
+    <!-- Validation Errors -->
+    <string name="err_invalid_email">Formato de email no válido</string>
+    <string name="err_short_password">La contraseña debe tener al menos 6 caracteres</string>
+    <string name="err_invalid_phone">El teléfono debe tener 9 dígitos</string>
+    <string name="err_invalid_price">Introduce un precio válido</string>
+    <string name="err_field_required">Este campo es obligatorio</string>
+
+    <!-- Login Screen -->
+    <string name="login_tagline">Tu municipio en un solo lugar</string>
+    <string name="email_label">Correo electrónico</string>
+    <string name="password_label">Contraseña</string>
+    <string name="hide_password">Ocultar contraseña</string>
+    <string name="show_password">Mostrar contraseña</string>
+    <string name="login_button">Iniciar sesión</string>
+    <string name="no_account_text">¿No tienes cuenta? </string>
+    <string name="register_link">Regístrate</string>
+    <string name="forgot_password">He olvidado mi contraseña</string>
+    <string name="reset_pwd_title">Restablecer contraseña</string>
+    <string name="reset_pwd_desc">Introduce tu correo electrónico y te enviaremos un enlace para cambiar tu contraseña.</string>
+    <string name="send_email_button">Enviar email</string>
+
+    <!-- Register Screen -->
+    <string name="create_account_title">Crea tu cuenta</string>
+    <string name="full_name_label">Nombre completo</string>
+    <string name="join_as_text">¿Cómo quieres unirte?</string>
+    <string name="role_neighbor">Vecino</string>
+    <string name="role_commerce">Comercio</string>
+    <string name="create_account_button">Crear cuenta</string>
+    <string name="already_have_account">¿Ya tienes cuenta? </string>
+
+    <!-- Navigation -->
+    <string name="nav_feed">Feed</string>
+    <string name="nav_comercios">Comercios</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_perfil">Perfil</string>
+
+    <!-- Feed Screen -->
+    <string name="tab_noticias">Noticias</string>
+    <string name="tab_eventos">Eventos</string>
+    <string name="tab_ofertas">Ofertas</string>
+    <string name="empty_noticias">No hay noticias todavía</string>
+    <string name="empty_eventos">No hay eventos todavía</string>
+    <string name="empty_ofertas">No hay ofertas todavía</string>
+    <string name="ayuntamiento_label">🏛️ Ayuntamiento</string>
+    <string name="neighbor_prefix">👤 %1$s</string>
+    <string name="delete_news_title">Eliminar noticia</string>
+    <string name="delete_event_title">Eliminar evento</string>
+    <string name="delete_offer_title">Eliminar oferta</string>
+    <string name="delete_news_confirm">¿Estás seguro de que quieres eliminar esta noticia?</string>
+    <string name="delete_event_confirm">¿Estás seguro de que quieres eliminar este evento?</string>
+    <string name="delete_offer_confirm">¿Estás seguro de que quieres eliminar esta oferta?</string>
+    <string name="delete_confirm_button">Eliminar</string>
+
+    <!-- Comercios Screen -->
+    <string name="title_comercios">Comercios</string>
+    <string name="empty_comercios">No hay comercios registrados</string>
+    <string name="offer_count_singular">%1$d oferta</string>
+    <string name="offer_count_plural">%1$d ofertas</string>
+
+    <!-- Comercio Detail Screen -->
+    <string name="fallback_comercio">Comercio</string>
+    <string name="active_offers_title">Ofertas activas</string>
+    <string name="no_active_offers">No hay ofertas activas</string>
+    <string name="contact_button">Contactar con el comercio</string>
+    <string name="image_desc_comercio">Imagen del comercio</string>
+
+    <!-- Chat List Screen -->
+    <string name="title_messages">Mensajes</string>
+    <string name="empty_chats">No tienes mensajes todavía</string>
+    <string name="start_chat_hint">Contactar con un comercio para empezar</string>
+    <string name="start_conv_hint">Inicia la conversación</string>
+
+    <!-- Chat Screen -->
+    <string name="title_chat">Chat</string>
+    <string name="msg_placeholder">Escribe un mensaje...</string>
+    <string name="send_desc">Enviar</string>
+
+    <!-- Panel Ayuntamiento -->
+    <string name="title_panel_ayto">Panel Ayuntamiento</string>
+    <string name="ayto_name">Ayuntamiento de Orduña</string>
+    <string name="ayto_verified">Canal oficial verificado</string>
+    <string name="tab_avisos">Avisos</string>
+    <string name="publish_aviso_title">Publicar aviso oficial</string>
+    <string name="publish_aviso_desc">El aviso aparecerá en el Feed de todos los vecinos</string>
+    <string name="add_image_optional">Añadir imagen (opcional)</string>
+    <string name="aviso_title_hint">Título del aviso</string>
+    <string name="aviso_content_hint">Contenido del aviso</string>
+    <string name="aviso_success">¡Aviso publicado con éxito!</string>
+    <string name="publish_evento_title">Publicar evento</string>
+    <string name="publish_evento_desc">El evento aparecerá en el Feed de todos los vecinos</string>
+    <string name="add_image_event">Añadir imagen del evento</string>
+    <string name="event_title_hint">Título del evento</string>
+    <string name="event_desc_hint">Descripción</string>
+    <string name="event_place_hint">Lugar</string>
+    <string name="event_date_hint">Fecha (ej: 25/12/2026 20:00)</string>
+    <string name="event_success">¡Evento publicado con éxito!</string>
+
+    <!-- Panel Comercio -->
+    <string name="title_panel_comercio">Panel Comercio</string>
+    <string name="managing_comercio">Gestionando: %1$s</string>
+    <string name="publish_offer_title">Publicar nueva oferta</string>
+    <string name="publish_offer_desc">Llega a todos los vecinos de Orduña</string>
+    <string name="add_image_offer">Añadir imagen</string>
+    <string name="offer_title_hint">Título de la oferta</string>
+    <string name="offer_price_hint">Precio (€)</string>
+    <string name="offer_success">¡Oferta publicada con éxito!</string>
+    <string name="error_no_comercio_id">No se encontró el ID de tu comercio</string>
+
+    <!-- Perfil Screen -->
+    <string name="title_perfil">Perfil</string>
+    <string name="no_email">Sin email</string>
+    <string name="logout_title">Cerrar sesión</string>
+    <string name="logout_confirm">¿Estás seguro de que quieres cerrar sesión?</string>
+    <string name="logout_yes">Sí, cerrar sesión</string>
+    <string name="opt_notifications">Notificaciones</string>
+    <string name="opt_privacy">Privacidad</string>
+    <string name="opt_about">Acerca de Pikiew</string>
+    <string name="opt_panel_comercio">Panel Comercio</string>
+    <string name="opt_panel_ayto">Panel Ayuntamiento</string>
+    <string name="opt_favoritos">Mis Favoritos</string>
+    <string name="badge_comercio">🏪 Comercio</string>
+    <string name="badge_ayto">🏛️ Ayuntamiento</string>
+    <string name="badge_neighbor">👤 Vecino de Orduña</string>
+
+    <!-- Favoritos Screen -->
+    <string name="title_favoritos">Mis Favoritos</string>
+    <string name="empty_favoritos">No tienes nada guardado todavía</string>
+
+    <!-- Notificaciones Screen -->
+    <string name="title_notif_settings">Preferencias de avisos</string>
+    <string name="notif_settings_desc">Configura tus preferencias de avisos</string>
+    <string name="notif_ayto_title">Avisos del Ayuntamiento</string>
+    <string name="notif_ayto_desc">Noticias y alertas oficiales de Orduña</string>
+    <string name="notif_offers_title">Nuevas Ofertas</string>
+    <string name="notif_offers_desc">Descuentos y promociones de comercios locales</string>
+    <string name="notif_chat_title">Mensajes del Chat</string>
+    <string name="notif_chat_desc">Notificaciones de nuevas conversaciones</string>
+
+    <!-- Privacidad Screen -->
+    <string name="title_privacy">Privacidad</string>
+    <string name="privacy_desc">Gestiona la seguridad de tu cuenta</string>
+    <string name="change_password">Cambiar contraseña</string>
+    <string name="delete_account">Eliminar mi cuenta</string>
+    <string name="delete_account_title">Eliminar cuenta</string>
+    <string name="delete_account_confirm">Esta acción no se puede deshacer. Todos tus datos serán borrados permanentemente.</string>
+    <string name="delete_account_yes">Eliminar para siempre</string>
+    <string name="pwd_reset_sent">Email de restablecimiento enviado a %1$s</string>
+
+    <!-- Acerca De Screen -->
+    <string name="title_about">Acerca de Pikiew</string>
+    <string name="app_version">Versión 1.0.0</string>
+    <string name="project_desc_title">Descripción del Proyecto</string>
+    <string name="project_desc_content">Pikiew es una plataforma digital diseñada para conectar a los vecinos de una localidad con su ayuntamiento y el comercio local. Facilita la comunicación en tiempo real y la difusión de eventos y ofertas.</string>
+    <string name="devs_title">Desarrolladores</string>
+    <string name="devs_names">Michael</string>
+    <string name="devs_role">Estudiante de Desarrollo de Aplicaciones Multiplataforma</string>
+    <string name="support_title">Soporte</string>
+    <string name="support_email">soporte@pikiew.com</string>
+</resources>
