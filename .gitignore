@@ -19,3 +19,7 @@ firebase-debug.log
 firebase-debug.*.log
 firestore-debug.log
 ui-debug.log
+
+# Local Firebase emulator and rules test dependencies
+.firebase/
+/firebase-tests/node_modules/

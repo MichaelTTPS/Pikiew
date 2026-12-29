@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { before, after, test } from "node:test";
+import {
+  initializeTestEnvironment, assertFails, assertSucceeds
+} from "@firebase/rules-unit-testing";
+import {
+  doc, collection, collectionGroup, query, where, limit, getDocFromServer,
+  getDocsFromServer, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp
+} from "firebase/firestore";
+
+// Never run these synthetic tests against a real project or a remote host.
+const PROJECT = "demo-pikiew-rules";
+if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8285") {
+  throw new Error("Run only with firebase emulators:exec --project demo-pikiew-rules and port 8285.");
+}
+const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+const profile = (name = "Vecino ficticio", municipality = "orduna") => ({
+  nombre: name, municipioPreferido: municipality,
+  creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp()
+});
+const saved = (kind = "comercio", municipality = "orduna", entity = "panaderia-demo") => ({
+  tipo: kind, municipioId: municipality, entityId: entity, fecha: serverTimestamp()
+});
+const get = (db, path) => getDocFromServer(doc(db, path));
+const list = (db, path, ...filters) => getDocsFromServer(query(collection(db, path), ...filters));
+let env, guest, alice, bob;
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT,
+    firestore: {host: "127.0.0.1", port: 8285, rules}
+  });
+  await env.clearFirestoreData();
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const t = Timestamp.fromMillis(1767225600000);
+    const docs = {
+      "municipios/orduna": {nombre: "Orduña", activo: true},
+      "municipios/otro-piloto": {nombre: "Municipio ficticio", activo: true},
+      "municipios/inactivo": {nombre: "Municipio deshabilitado", activo: false},
+      "municipios/orduna/comercios/panaderia-demo": {nombre: "Panadería ficticia", estado: "publicado"},
+      "municipios/orduna/comercios/borrador-demo": {nombre: "Borrador", estado: "borrador"},
+      "municipios/otro-piloto/comercios/tienda-demo": {nombre: "Tienda ficticia", estado: "publicado"},
+      "municipios/inactivo/comercios/oculto": {nombre: "Oculto", estado: "publicado"},
+      "municipios/orduna/ofertas/oferta-demo": {titulo: "Oferta ficticia", comercioId: "panaderia-demo", estado: "publicado"},
+      "municipios/orduna/eventos/evento-demo": {titulo: "Evento ficticio", estado: "publicado"},
+      "usuarios/vecino-a": {nombre: "Perfil A", municipioPreferido: "orduna", creadoEn: t, actualizadoEn: t},
+      "usuarios/vecino-b": {nombre: "Perfil B", municipioPreferido: "orduna", creadoEn: t, actualizadoEn: t},
+      "usuarios/vecino-a/guardados/evento:orduna:evento-demo": {tipo: "evento", municipioId: "orduna", entityId: "evento-demo", fecha: t},
+      "usuarios/vecino-a/guardados/evento:orduna:retirado": {tipo: "evento", municipioId: "orduna", entityId: "retirado", fecha: t},
+      "solicitudesComerciales/solicitud-demo": {uid: "vecino-a", estado: "pendiente"},
+      "comercioMiembros/miembro-demo": {uid: "vecino-a", comercioId: "panaderia-demo", estado: "aprobado"},
+      "municipios/orduna/usuarios/vecino-a": {rol: "legacy"},
+      "chats/chat-demo": {mensaje: "Solo dato sintético"}
+    };
+    for (const [path, data] of Object.entries(docs)) await setDoc(doc(db, path), data);
+  });
+  guest = env.unauthenticatedContext().firestore();
+  alice = env.authenticatedContext("vecino-a").firestore();
+  bob = env.authenticatedContext("vecino-b").firestore();
+});
+after(async () => { if (env) await env.cleanup(); });
+
+test("visitante: municipios activos, lectura individual y consulta acotada", async () => {
+  assert.equal((await assertSucceeds(get(guest, "municipios/orduna"))).exists(), true);
+  const snap = await assertSucceeds(list(guest, "municipios", where("activo", "==", true), limit(50)));
+  assert.deepEqual(snap.docs.map(d => d.id).sort(), ["orduna", "otro-piloto"]);
+  await assertFails(get(guest, "municipios/inactivo"));
+  await assertFails(list(guest, "municipios", limit(50)));
+  await assertFails(list(guest, "municipios", where("activo", "==", true)));
+  await assertFails(list(guest, "municipios", where("activo", "==", true), limit(51)));
+});
+test("visitante: catálogo publicado de dos municipios, sin borradores ni municipios inactivos", async () => {
+  const snap = await assertSucceeds(list(guest, "municipios/orduna/comercios", where("estado", "==", "publicado"), limit(50)));
+  assert.deepEqual(snap.docs.map(d => d.id), ["panaderia-demo"]);
+  const other = await assertSucceeds(list(guest, "municipios/otro-piloto/comercios", where("estado", "==", "publicado"), limit(10)));
+  assert.deepEqual(other.docs.map(d => d.id), ["tienda-demo"]);
+  await assertSucceeds(get(guest, "municipios/orduna/ofertas/oferta-demo"));
+  await assertSucceeds(get(guest, "municipios/orduna/eventos/evento-demo"));
+  await assertFails(get(guest, "municipios/orduna/comercios/borrador-demo"));
+  await assertFails(get(alice, "municipios/inactivo/comercios/oculto"));
+  await assertFails(list(guest, "municipios/orduna/comercios", limit(50)));
+  await assertFails(list(guest, "municipios/orduna/comercios", where("estado", "==", "publicado")));
+});
+test("visitante y vecinos: no pueden escribir municipios, comercios, ofertas o eventos", async () => {
+  await assertFails(setDoc(doc(guest, "municipios/nuevo"), {activo: true}));
+  await assertFails(updateDoc(doc(alice, "municipios/orduna"), {activo: false}));
+  await assertFails(updateDoc(doc(alice, "municipios/orduna/comercios/panaderia-demo"), {estado: "borrador"}));
+  await assertFails(setDoc(doc(alice, "municipios/orduna/ofertas/otra"), {estado: "publicado"}));
+  await assertFails(deleteDoc(doc(alice, "municipios/orduna/eventos/evento-demo")));
+});
+test("perfil privado: lectura propia, no lectura ajena ni listado global", async () => {
+  assert.equal((await assertSucceeds(get(alice, "usuarios/vecino-a"))).data().nombre, "Perfil A");
+  await assertFails(get(bob, "usuarios/vecino-a"));
+  await assertFails(get(guest, "usuarios/vecino-a"));
+  await assertFails(list(alice, "usuarios", limit(50)));
+});
+test("registro: solo un perfil propio válido, con marcas de tiempo del servidor", async () => {
+  const charlie = env.authenticatedContext("vecino-c").firestore();
+  await assertSucceeds(setDoc(doc(charlie, "usuarios/vecino-c"), profile("Perfil C", null)));
+  await assertFails(setDoc(doc(charlie, "usuarios/otro-uid"), profile()));
+  const dave = env.authenticatedContext("vecino-d").firestore();
+  await assertFails(setDoc(doc(dave, "usuarios/vecino-d"), {...profile(), rol: "admin"}));
+  await assertFails(setDoc(doc(dave, "usuarios/vecino-d"), {...profile(), verificado: true}));
+  await assertFails(setDoc(doc(dave, "usuarios/vecino-d"), {...profile(), creadoEn: Timestamp.fromMillis(1)}));
+  await assertFails(setDoc(doc(dave, "usuarios/vecino-d"), profile("Perfil D", "inactivo")));
+});
+test("perfil: permite nombre y municipio activo, pero no escalada de privilegios", async () => {
+  await assertSucceeds(updateDoc(doc(alice, "usuarios/vecino-a"), {nombre: "Perfil A editado", municipioPreferido: "otro-piloto", actualizadoEn: serverTimestamp()}));
+  await assertFails(updateDoc(doc(alice, "usuarios/vecino-a"), {rol: "administrador", actualizadoEn: serverTimestamp()}));
+  await assertFails(updateDoc(doc(alice, "usuarios/vecino-a"), {verificado: true, actualizadoEn: serverTimestamp()}));
+  await assertFails(updateDoc(doc(alice, "usuarios/vecino-a"), {creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp()}));
+  await assertFails(updateDoc(doc(alice, "usuarios/vecino-a"), {municipioPreferido: "inactivo", actualizadoEn: serverTimestamp()}));
+  await assertFails(updateDoc(doc(bob, "usuarios/vecino-a"), {nombre: "Ajeno", actualizadoEn: serverTimestamp()}));
+  await assertFails(deleteDoc(doc(alice, "usuarios/vecino-a")));
+});
+test("guardados: lista privada, paginada y sin acceso cruzado", async () => {
+  const snap = await assertSucceeds(list(alice, "usuarios/vecino-a/guardados", limit(50)));
+  assert.equal(snap.size, 2);
+  await assertFails(list(alice, "usuarios/vecino-a/guardados"));
+  await assertFails(list(bob, "usuarios/vecino-a/guardados", limit(50)));
+  await assertFails(get(guest, "usuarios/vecino-a/guardados/evento:orduna:evento-demo"));
+});
+test("guardados: alta válida con ID estable, reintento idéntico y retirada propia", async () => {
+  const ref = doc(alice, "usuarios/vecino-a/guardados/comercio:orduna:panaderia-demo");
+  await assertSucceeds(setDoc(ref, saved()));
+  const copy = (await assertSucceeds(getDocFromServer(ref))).data();
+  await assertSucceeds(setDoc(ref, copy));
+  await assertFails(updateDoc(ref, {entityId: "borrador-demo"}));
+  await assertFails(deleteDoc(doc(bob, ref.path)));
+  await assertSucceeds(deleteDoc(ref));
+});
+test("guardados: rechaza referencias falsas, borradores, entidades ajenas al municipio y escritura de otro UID", async () => {
+  const root = "usuarios/vecino-a/guardados/";
+  await assertFails(setDoc(doc(alice, root + "clave-incorrecta"), saved()));
+  await assertFails(setDoc(doc(alice, root + "comercio:orduna:borrador-demo"), saved("comercio", "orduna", "borrador-demo")));
+  await assertFails(setDoc(doc(alice, root + "comercio:orduna:tienda-demo"), saved("comercio", "orduna", "tienda-demo")));
+  await assertFails(setDoc(doc(alice, root + "comercio:inactivo:oculto"), saved("comercio", "inactivo", "oculto")));
+  await assertFails(setDoc(doc(alice, root + "oferta:orduna:inexistente"), saved("oferta", "orduna", "inexistente")));
+  await assertFails(setDoc(doc(bob, root + "oferta:orduna:oferta-demo"), saved("oferta", "orduna", "oferta-demo")));
+  const orphan = env.authenticatedContext("sin-perfil").firestore();
+  await assertFails(setDoc(doc(orphan, "usuarios/sin-perfil/guardados/comercio:orduna:panaderia-demo"), saved()));
+});
+test("guardados: puede retirar un contenido que ya no existe", async () => {
+  await assertSucceeds(deleteDoc(doc(alice, "usuarios/vecino-a/guardados/evento:orduna:retirado")));
+});
+test("privilegios comerciales y rutas históricas: cerrados hasta implementar autorización", async () => {
+  await assertFails(get(alice, "solicitudesComerciales/solicitud-demo"));
+  await assertFails(setDoc(doc(alice, "solicitudesComerciales/otra"), {uid: "vecino-a", estado: "aprobado"}));
+  await assertFails(get(alice, "comercioMiembros/miembro-demo"));
+  await assertFails(setDoc(doc(alice, "comercioMiembros/otro"), {uid: "vecino-a", estado: "aprobado"}));
+  await assertFails(get(alice, "municipios/orduna/usuarios/vecino-a"));
+  await assertFails(get(alice, "chats/chat-demo"));
+  await assertFails(setDoc(doc(alice, "rutaDesconocida/documento"), {valor: true}));
+  await assertFails(getDocsFromServer(query(collectionGroup(guest, "comercios"), where("estado", "==", "publicado"), limit(50))));
+});

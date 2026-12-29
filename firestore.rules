@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function own(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function boundedList() {
+      return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 50;
+    }
+    function safeId(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+    function activeMunicipality(m) {
+      return get(/databases/$(database)/documents/municipios/$(m)).data.activo == true;
+    }
+    function published(m) {
+      return activeMunicipality(m) && resource.data.estado == 'publicado';
+    }
+    function validProfile(data) {
+      return data.keys().hasAll(['nombre', 'municipioPreferido', 'creadoEn', 'actualizadoEn']) &&
+        data.keys().hasOnly(['nombre', 'municipioPreferido', 'creadoEn', 'actualizadoEn']) &&
+        data.nombre is string && data.nombre.size() > 0 && data.nombre.size() <= 80 &&
+        (data.municipioPreferido == null ||
+          (safeId(data.municipioPreferido) && activeMunicipality(data.municipioPreferido))) &&
+        data.creadoEn is timestamp && data.actualizadoEn is timestamp;
+    }
+    function targetIsPublished(m, kind, entityId) {
+      return activeMunicipality(m) && (
+        (kind == 'comercio' &&
+          get(/databases/$(database)/documents/municipios/$(m)/comercios/$(entityId)).data.estado == 'publicado') ||
+        (kind == 'oferta' &&
+          get(/databases/$(database)/documents/municipios/$(m)/ofertas/$(entityId)).data.estado == 'publicado') ||
+        (kind == 'evento' &&
+          get(/databases/$(database)/documents/municipios/$(m)/eventos/$(entityId)).data.estado == 'publicado')
+      );
+    }
+    function validSaved(id, data) {
+      return data.keys().hasAll(['tipo', 'municipioId', 'entityId', 'fecha']) &&
+        data.keys().hasOnly(['tipo', 'municipioId', 'entityId', 'fecha']) &&
+        data.tipo in ['comercio', 'oferta', 'evento'] &&
+        safeId(data.municipioId) && safeId(data.entityId) &&
+        id == data.tipo + ':' + data.municipioId + ':' + data.entityId &&
+        data.fecha == request.time &&
+        targetIsPublished(data.municipioId, data.tipo, data.entityId);
+    }
+
+    // Public catalog: every field in a published document is public.
+    // The client must use the indicated active/published filter and a bounded query.
+    match /municipios/{m} {
+      allow get: if resource.data.activo == true;
+      allow list: if resource.data.activo == true && boundedList();
+
+      match /comercios/{c} {
+        allow get: if published(m);
+        allow list: if published(m) && boundedList();
+      }
+      match /ofertas/{o} {
+        allow get: if published(m);
+        allow list: if published(m) && boundedList();
+      }
+      match /eventos/{e} {
+        allow get: if published(m);
+        allow list: if published(m) && boundedList();
+      }
+    }
+
+    // Private account profile: never accept a role or verification from the client.
+    match /usuarios/{uid} {
+      allow get: if own(uid);
+      allow create: if own(uid) && validProfile(request.resource.data) &&
+        request.resource.data.creadoEn == request.time &&
+        request.resource.data.actualizadoEn == request.time;
+      allow update: if own(uid) && validProfile(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['nombre', 'municipioPreferido', 'actualizadoEn']) &&
+        request.resource.data.actualizadoEn == request.time;
+
+      match /guardados/{id} {
+        allow get: if own(uid);
+        allow list: if own(uid) && boundedList();
+        allow create: if own(uid) &&
+          exists(/databases/$(database)/documents/usuarios/$(uid)) &&
+          validSaved(id, request.resource.data);
+        // An identical retry is harmless. Mutation of a saved reference is forbidden.
+        allow update: if own(uid) && request.resource.data == resource.data;
+        // Allow removing a saved reference even after the linked public entity is retired.
+        allow delete: if own(uid);
+      }
+    }
+
+    // Commercial applications, memberships, editorial writes, institutional roles,
+    // moderation, legacy data and any undefined path remain closed to client SDKs.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

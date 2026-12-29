@@ -1,0 +1,49 @@
+# Pikiew 2.0 — Modelo de datos y seguridad inicial
+
+Estado: contrato inicial para desarrollo, pendiente de ejecutar las pruebas de reglas.
+Proyecto de desarrollo: `pikiew-dev-michaelttps`. Pruebas exclusivamente en `demo-pikiew-rules` (emulador).
+
+## Colecciones
+
+| Ruta | Campos esenciales / significado | Acceso de cliente en este bloque |
+| --- | --- | --- |
+| `municipios/{m}` | `nombre`, `slug`, `provincia`, `zonaHoraria` (IANA), `activo` (booleano) | Solo lectura de activos |
+| `municipios/{m}/comercios/{c}` | `nombre`, `categoriaId`, descripción, dirección, contacto **público**, horario, imágenes, `estado` | Solo lectura de publicados en municipio activo |
+| `municipios/{m}/ofertas/{o}` | `comercioId`, título, descripción, precios en céntimos o descuento, condiciones, `inicio`, `fin`, `estado` | Solo lectura de publicados en municipio activo |
+| `municipios/{m}/eventos/{e}` | título, organizador, lugar, acceso, descripción, `inicio`, `fin`, fuente, `estado` | Solo lectura de publicados en municipio activo |
+| `usuarios/{uid}` | exactamente `nombre`, `municipioPreferido` (ID activo o null), `creadoEn`, `actualizadoEn` | Solo creación, lectura individual y edición de campos permitidos por el propietario |
+| `usuarios/{uid}/guardados/{id}` | exactamente `tipo` (comercio/oferta/evento), `municipioId`, `entityId`, `fecha` | Solo propietario; altas para referencias públicas válidas, reintento idéntico y retirada |
+| `comercioMiembros/{id}` | UID, municipio, comercio, permiso y estado | Cerrado hasta integrar autorización comercial |
+| `solicitudesComerciales/{s}` | UID, municipio, datos propuestos, contacto privado, estado y marcas de tiempo | Cerrado hasta integrar verificación |
+| `reportes/{id}`, `auditoria/{id}` | Registros privados de revisión y trazabilidad | Cerrado |
+| Rutas históricas (`chats`, perfiles dentro de municipios y otras) | Reservadas al proyecto histórico | Cerrado |
+
+Los campos del catálogo se concretarán con los DTO y validaciones de publicación. `estado = "publicado"` es la señal de visibilidad pública de este primer contrato; publicar solo se podrá mediante un mecanismo confiable. No guardar datos privados, teléfonos no autorizados, solicitudes ni borradores de contenido en documentos publicados: Firestore entrega el documento completo. Al retirar un comercio, retirar también sus ofertas; antes de habilitar una publicación comercial, implementaremos las validaciones de relaciones y consistencia en un contexto confiable. Las fechas se almacenarán como Timestamp, los precios como enteros en céntimos. Un contenido publicado pero caducado aún es legible: la aplicación filtrará su vigencia para Inicio y Agenda, y el flujo editorial retirará la publicación cuando proceda.
+
+El UID de Firebase Auth identifica un usuario global, independiente del municipio. Usar ID estables (por ejemplo `orduna`) y no un nombre libre. Los IDs usados en municipios y guardados deben estar formados por 1–128 letras ASCII, números, guiones o guiones bajos. Identidad de guardado: `tipo:municipioId:entityId`. Usar serverTimestamp() para campos de creación/actualización y fecha. No escribir rol, verificación, premium, membresía, etc. desde el cliente. La eliminación de cuentas coordinada con Auth y sus subcolecciones se diseñará más adelante.
+
+## Contrato de consultas
+
+- Municipios: filtro `activo == true` y límite máximo 50.
+- Catálogo en `municipios/{m}/...`: filtro `estado == "publicado"` y límite máximo 50; no usar collectionGroup para el catálogo.
+- Perfil: acceso directo a `usuarios/{uid}`, no listar usuarios globalmente.
+- Guardados: rutas del UID autenticado; listados con límite máximo 50. Una referencia retirada debe poder eliminarse incluso si ya no existe el documento del catálogo.
+- Mantener la selección de municipio y la sesión separadas; cambiar el municipio solo cambia el contexto de consulta.
+- Los índices compuestos se añadirán al implementar las consultas reales por fecha/categoría. No desplegar índices vacíos sobre una base que tenga índices existentes.
+
+## Pruebas locales
+
+El archivo `firestore.rules` parte de denegación por defecto y autoriza únicamente el catálogo público y los datos privados mínimos. La app actual todavía usa rutas históricas, por lo que necesita adaptar los repositorios antes del primer flujo completo. No conectar el código histórico a reglas permisivas para resolver errores.
+
+Desde la raíz del proyecto (rama feature/pikiew-2.0), en Windows:
+
+```powershell
+npm.cmd install --prefix firebase-tests --no-audit --no-fund
+firebase.cmd emulators:exec --only firestore --project demo-pikiew-rules "npm.cmd --prefix firebase-tests test"
+```
+
+Las pruebas cargan reglas en el emulador local en 127.0.0.1:8285 usando un proyecto demo fijo, y crean/limpian solo fixtures sintéticos. No requieren el Auth emulator ni lecturas del respaldo. Terminan comprobando acceso público, aislamiento de perfiles y guardados, consultas, escalada de privilegios y cierre de rutas históricas. La instalación crea un package-lock.json local que debe revisarse y versionarse para reproducibilidad tras validar las pruebas.
+
+## Despliegue de reglas
+
+No desplegar todavía hasta obtener un resultado correcto de las pruebas locales y revisar el cambio. Después, solo al proyecto dev explícito, usar `firebase deploy --only firestore:rules --project pikiew-dev-michaelttps`. Nunca utilizar el ID histórico `pikiew`. No usar el modo de prueba abierto en la nube. El despliegue de reglas no crea documentos de catálogo. Los documentos sintéticos de las pruebas nunca saldrán del emulador.
