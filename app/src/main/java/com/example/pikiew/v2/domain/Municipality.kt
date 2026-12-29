@@ -9,7 +9,8 @@ data class Municipality(
     val name: String,
     val slug: String,
     val province: String,
-    val timeZone: String
+    val timeZone: String,
+    val imageUrl: String? = null
 ) {
     companion object {
         private val idPattern = Regex("^[A-Za-z0-9_-]{1,128}$")
@@ -21,12 +22,12 @@ data class Municipality(
             val province = (fields["provincia"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             val timeZone = (fields["zonaHoraria"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             if (runCatching { ZoneId.of(timeZone) }.isFailure) return null
-            return Municipality(id, name, slug, province, timeZone)
+            return Municipality(id, name, slug, province, timeZone, httpsImage(fields["imagenUrl"]))
         }
     }
 }
 
-private fun String.searchKey(): String =
+internal fun String.searchKey(): String =
     Normalizer.normalize(trim(), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")
         .lowercase(Locale.ROOT)

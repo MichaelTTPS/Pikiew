@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment, assertFails, assertSucceeds
 } from "@firebase/rules-unit-testing";
 import {
-  doc, collection, collectionGroup, query, where, limit, getDocFromServer,
+  doc, collection, collectionGroup, query, where, limit, orderBy, documentId, startAfter, getDocFromServer,
   getDocsFromServer, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp
 } from "firebase/firestore";
 
@@ -81,6 +81,18 @@ test("visitante: catálogo publicado de dos municipios, sin borradores ni munici
   await assertFails(get(alice, "municipios/inactivo/comercios/oculto"));
   await assertFails(list(guest, "municipios/orduna/comercios", limit(50)));
   await assertFails(list(guest, "municipios/orduna/comercios", where("estado", "==", "publicado")));
+});
+test("visitante: consultas exactas del catálogo Android, paginación y sección vacía", async () => {
+  for (const [section, expected] of [["comercios", "panaderia-demo"], ["ofertas", "oferta-demo"], ["eventos", "evento-demo"]]) {
+    const filters = [where("estado", "==", "publicado"), orderBy(documentId())];
+    const page = await assertSucceeds(list(guest, "municipios/orduna/" + section, ...filters, limit(1)));
+    assert.deepEqual(page.docs.map(d => d.id), [expected]);
+    const next = await assertSucceeds(list(guest, "municipios/orduna/" + section, ...filters, startAfter(page.docs[0]), limit(50)));
+    assert.equal(next.empty, true);
+    await assertFails(list(guest, "municipios/inactivo/" + section, ...filters, limit(50)));
+  }
+  const empty = await assertSucceeds(list(guest, "municipios/otro-piloto/eventos", where("estado", "==", "publicado"), orderBy(documentId()), limit(50)));
+  assert.equal(empty.empty, true);
 });
 test("visitante y vecinos: no pueden escribir municipios, comercios, ofertas o eventos", async () => {
   await assertFails(setDoc(doc(guest, "municipios/nuevo"), {activo: true}));

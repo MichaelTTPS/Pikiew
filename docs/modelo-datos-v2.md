@@ -51,7 +51,7 @@ Tras obtener un resultado correcto de las pruebas locales y revisar cada cambio,
 
 ## Primer flujo Android v2: selección de municipio
 
-El inicio de la app debug muestra el selector público, sin autenticación, GPS ni solicitud de notificaciones. El repositorio consulta el servidor con `activo == true` y páginas de hasta 50 documentos ordenadas por ID; descarta documentos mal formados. DataStore Preferences conserva el ID estable elegido, y al iniciar se comprueba que siga disponible. El selector admite búsquedas por nombre, slug y provincia, sin distinguir acentos ni mayúsculas. Cambiar municipio vuelve a cargar el directorio; el cambio solo se confirma cuando se guarda correctamente. Si falla la red, no se borra la elección previa. La lectura sin conexión se diseñará posteriormente.
+El inicio de la app debug muestra el selector público si no hay selección válida, sin autenticación, GPS ni solicitud de notificaciones. El repositorio consulta el servidor con `activo == true` y páginas de hasta 50 documentos ordenadas por ID; descarta documentos mal formados. DataStore Preferences conserva el ID estable elegido, y al iniciar se comprueba que siga disponible. El selector admite búsquedas por nombre, slug y provincia, sin distinguir acentos ni mayúsculas. Cambiar municipio vuelve a cargar el directorio; el cambio solo se confirma cuando se guarda correctamente. Si falla la red, no se borra la elección previa. La lectura sin conexión se diseñará posteriormente.
 
 Para probar exclusivamente en `pikiew-dev-michaelttps`, crear mediante la consola Firebase (administrador) el documento `municipios/orduna`, con:
 
@@ -63,6 +63,24 @@ Para probar exclusivamente en `pikiew-dev-michaelttps`, crear mediante la consol
 | zonaHoraria | string | Europe/Madrid |
 | activo | boolean | true |
 
-No copiar datos históricos, cuentas ni comercios. La pantalla posterior a la selección es una confirmación temporal, no el Inicio definitivo. Se preserva el código histórico sin acceso desde la actividad de inicio. Analytics y la inicialización de FCM quedan desactivados hasta implementar los flujos correspondientes.
+No copiar datos históricos, cuentas ni comercios. Tras validar el selector y su persistencia en emulador Android, la selección abre el Inicio del catálogo v2. Se preserva el código histórico sin acceso desde la actividad de inicio. Analytics y la inicialización de FCM quedan desactivados hasta implementar los flujos correspondientes.
 
 Validación Android en Windows: `.\gradlew.bat :app:validateDebugFirebaseConfig :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Probar en debug: directorio vacío, carga del municipio activo, búsqueda sin tilde, continuar, reiniciar app, cambiar y cancelar. Verificar el tema del sistema claro y oscuro.
+
+
+## Inicio y catálogo público (primer bloque)
+
+Inicio sustituye la confirmación provisional. Navegación inferior: Inicio, Explorar (búsqueda y filtros iniciales por tipo de contenido), Guardados y Perfil (vistas informativas de visitante, sin cuenta ni guardado todavía). Las tarjetas abren una ficha breve de lectura; no son las fichas definitivas ni ofrecen contacto o publicación. El selector sigue disponible en la cabecera. La campana de notificaciones y el guardado se incorporarán cuando existan sus flujos.
+
+Contrato exacto del lector en este bloque (campos opcionales pueden omitirse, no guardar PII):
+
+| Documento | Obligatorios | Opcionales |
+| --- | --- | --- |
+| municipio | contrato anterior | imagenUrl (HTTPS autorizado) |
+| comercio | estado=publicado, nombre, categoriaId | descripcion, direccion, imagenUrl |
+| oferta | estado=publicado, titulo, comercioId, inicio y fin (Timestamp), precioCentimos (entero >= 0) o descuentoPorcentaje (entero 1–100) | descripcion, imagenUrl, condiciones |
+| evento | estado=publicado, titulo, lugar, inicio y fin (Timestamp) | descripcion, imagenUrl, organizador |
+
+El catálogo usa rutas del municipio explícito, `estado == "publicado"`, orden por ID y páginas de hasta 50. Para el piloto, recorre las páginas de ese municipio y filtra en memoria. No hace consultas globales. La vigencia (inicio <= ahora < fin) y la existencia del comercio publicado se comprueban antes de mostrar ofertas; los próximos eventos se ordenan por inicio y no incluyen pasados. El tiempo de presentación usa la zona del municipio; el reloj local se revisa cada 15 s mientras se muestra. Al volver al primer plano se recarga desde el servidor; si falla, muestra reintento sin presentar datos potencialmente retirados. La caché sin conexión y los filtros por categoría comercial/índices especializados se implementarán según el crecimiento del piloto. Las reglas no cambian: el catálogo todavía es de solo lectura para clientes.
+
+Las fotos solo se muestran a partir de URLs HTTPS autorizadas en el catálogo, con alternativa gráfica sin imagen; no se usan las fotos ni los comercios ilustrativos del mockup. No se crean datos en producción ni desarrollo desde la app. Las nuevas pruebas unitarias usan datos ficticios locales; se amplía la suite de reglas con las consultas de Android. Verificar en dev vacío, conexión perdida y reintento; después validar contenido con datos de prueba explícitamente identificados y autorizados, nunca con copias de cuentas reales.

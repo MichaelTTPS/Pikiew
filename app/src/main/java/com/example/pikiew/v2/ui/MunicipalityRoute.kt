@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,10 +50,22 @@ import com.example.pikiew.R
 import com.example.pikiew.v2.domain.Municipality
 import com.example.pikiew.v2.domain.matching
 import com.example.pikiew.v2.domain.selectedBy
+import com.example.pikiew.v2.ui.catalog.CatalogRoute
+import com.example.pikiew.v2.ui.catalog.CatalogViewModel
 
 @Composable
-fun MunicipalityRoute(viewModel: MunicipalityViewModel) {
+fun MunicipalityRoute(viewModel: MunicipalityViewModel, catalogViewModel: CatalogViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    val ready = state as? MunicipalityState.Ready
+    val chosen = ready?.selected
+    if (ready != null && !ready.choosing && chosen != null) {
+        CatalogRoute(chosen, catalogViewModel, onChangeTown = {
+            catalogViewModel.clear()
+            viewModel.changeMunicipality()
+        })
+        return
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         val modifier = Modifier.fillMaxSize().padding(insets).imePadding().padding(16.dp)
@@ -90,12 +101,6 @@ fun MunicipalityRoute(viewModel: MunicipalityViewModel) {
                         onChoose = viewModel::select,
                         onCancel = viewModel::cancelSelection,
                         onRefresh = { viewModel.reload(chooseAfterLoad = true) }
-                    )
-                } else {
-                    SelectedMunicipality(
-                        municipality = selected,
-                        modifier = modifier,
-                        onChange = viewModel::changeMunicipality
                     )
                 }
             }
@@ -253,45 +258,6 @@ private fun MunicipalityOption(
                 )
             }
             RadioButton(selected = checked, onClick = null, enabled = enabled)
-        }
-    }
-}
-
-@Composable
-private fun SelectedMunicipality(
-    municipality: Municipality,
-    modifier: Modifier,
-    onChange: () -> Unit
-) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Brand()
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.v2_your_municipality),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(
-                    municipality.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(municipality.province, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.v2_municipality_saved), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Button(onClick = onChange, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Text(stringResource(R.string.v2_change_municipality))
         }
     }
 }
