@@ -30,7 +30,7 @@ before(async () => {
     projectId: PROJECT,
     firestore: {host: "127.0.0.1", port: 8285, rules}
   });
-  await env.clearFirestoreData();
+  await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     const t = Timestamp.fromMillis(1767225600000);
