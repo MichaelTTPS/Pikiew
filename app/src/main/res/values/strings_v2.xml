@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v2_brand">pikiew</string>
+    <string name="v2_municipalities_loading">Cargando municipios…</string>
+    <string name="v2_municipalities_error">No se han podido cargar los municipios</string>
+    <string name="v2_municipalities_error_hint">Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="v2_retry">Reintentar</string>
+    <string name="v2_choose_municipality">Elige tu municipio</string>
+    <string name="v2_choose_subtitle">Descubre los comercios, ofertas y planes de tu zona.</string>
+    <string name="v2_municipality_search">Buscar municipio</string>
+    <string name="v2_no_municipalities">Todavía no hay municipios disponibles.</string>
+    <string name="v2_no_matches">No encontramos municipios con esa búsqueda.</string>
+    <string name="v2_clear_search">Borrar búsqueda</string>
+    <string name="v2_selection_save_error">No se ha podido guardar tu elección. Inténtalo de nuevo.</string>
+    <string name="v2_saving">Guardando…</string>
+    <string name="v2_continue">Continuar</string>
+    <string name="v2_cancel">Cancelar</string>
+    <string name="v2_your_municipality">Tu municipio</string>
+    <string name="v2_municipality_saved">Tu elección se ha guardado en este dispositivo.</string>
+    <string name="v2_change_municipality">Cambiar municipio</string>
+</resources>

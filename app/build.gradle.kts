@@ -92,6 +92,9 @@ tasks.matching { it.name == "processReleaseGoogleServices" }.configureEach {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.activity.compose)
     // Upgrade the transitive Fragment dependency required by Activity Result APIs.
     implementation(libs.androidx.fragment)

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="v2_brand">pikiew</string>
+    <string name="v2_municipalities_loading">Loading towns…</string>
+    <string name="v2_municipalities_error">Unable to load towns</string>
+    <string name="v2_municipalities_error_hint">Check your connection and try again.</string>
+    <string name="v2_retry">Try again</string>
+    <string name="v2_choose_municipality">Choose your town</string>
+    <string name="v2_choose_subtitle">Discover shops, offers and things to do near you.</string>
+    <string name="v2_municipality_search">Search towns</string>
+    <string name="v2_no_municipalities">No towns are available yet.</string>
+    <string name="v2_no_matches">No towns match your search.</string>
+    <string name="v2_clear_search">Clear search</string>
+    <string name="v2_selection_save_error">Could not save your selection. Please try again.</string>
+    <string name="v2_saving">Saving…</string>
+    <string name="v2_continue">Continue</string>
+    <string name="v2_cancel">Cancel</string>
+    <string name="v2_your_municipality">Your town</string>
+    <string name="v2_municipality_saved">Your selection is saved on this device.</string>
+    <string name="v2_change_municipality">Change town</string>
+</resources>

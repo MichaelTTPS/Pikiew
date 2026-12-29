@@ -1,6 +1,6 @@
 # Pikiew 2.0 — Modelo de datos y seguridad inicial
 
-Estado: contrato inicial para desarrollo, pendiente de ejecutar las pruebas de reglas.
+Estado: 11/11 pruebas de reglas aprobadas en emulador y reglas desplegadas exclusivamente en desarrollo (29/12/2026).
 Proyecto de desarrollo: `pikiew-dev-michaelttps`. Pruebas exclusivamente en `demo-pikiew-rules` (emulador).
 
 ## Colecciones
@@ -33,7 +33,7 @@ El UID de Firebase Auth identifica un usuario global, independiente del municipi
 
 ## Pruebas locales
 
-El archivo `firestore.rules` parte de denegación por defecto y autoriza únicamente el catálogo público y los datos privados mínimos. La app actual todavía usa rutas históricas, por lo que necesita adaptar los repositorios antes del primer flujo completo. No conectar el código histórico a reglas permisivas para resolver errores.
+El archivo `firestore.rules` parte de denegación por defecto y autoriza únicamente el catálogo público y los datos privados mínimos. El selector v2 usa el nuevo contrato. Las demás pantallas históricas quedan fuera de la navegación mientras se adaptan sus repositorios. No conectar el código histórico a reglas permisivas para resolver errores.
 
 Desde la raíz del proyecto (rama feature/pikiew-2.0), en Windows:
 
@@ -46,4 +46,23 @@ Las pruebas cargan reglas en el emulador local en 127.0.0.1:8285 usando un proye
 
 ## Despliegue de reglas
 
-No desplegar todavía hasta obtener un resultado correcto de las pruebas locales y revisar el cambio. Después, solo al proyecto dev explícito, usar `firebase deploy --only firestore:rules --project pikiew-dev-michaelttps`. Nunca utilizar el ID histórico `pikiew`. No usar el modo de prueba abierto en la nube. El despliegue de reglas no crea documentos de catálogo. Los documentos sintéticos de las pruebas nunca saldrán del emulador.
+Tras obtener un resultado correcto de las pruebas locales y revisar cada cambio, solo al proyecto dev explícito, usar `firebase deploy --only firestore:rules --project pikiew-dev-michaelttps`. Nunca utilizar el ID histórico `pikiew`. No usar el modo de prueba abierto en la nube. El despliegue de reglas no crea documentos de catálogo. Los documentos sintéticos de las pruebas nunca saldrán del emulador.
+
+
+## Primer flujo Android v2: selección de municipio
+
+El inicio de la app debug muestra el selector público, sin autenticación, GPS ni solicitud de notificaciones. El repositorio consulta el servidor con `activo == true` y páginas de hasta 50 documentos ordenadas por ID; descarta documentos mal formados. DataStore Preferences conserva el ID estable elegido, y al iniciar se comprueba que siga disponible. El selector admite búsquedas por nombre, slug y provincia, sin distinguir acentos ni mayúsculas. Cambiar municipio vuelve a cargar el directorio; el cambio solo se confirma cuando se guarda correctamente. Si falla la red, no se borra la elección previa. La lectura sin conexión se diseñará posteriormente.
+
+Para probar exclusivamente en `pikiew-dev-michaelttps`, crear mediante la consola Firebase (administrador) el documento `municipios/orduna`, con:
+
+| Campo | Tipo | Valor |
+| --- | --- | --- |
+| nombre | string | Orduña |
+| slug | string | orduna |
+| provincia | string | Bizkaia |
+| zonaHoraria | string | Europe/Madrid |
+| activo | boolean | true |
+
+No copiar datos históricos, cuentas ni comercios. La pantalla posterior a la selección es una confirmación temporal, no el Inicio definitivo. Se preserva el código histórico sin acceso desde la actividad de inicio. Analytics y la inicialización de FCM quedan desactivados hasta implementar los flujos correspondientes.
+
+Validación Android en Windows: `.\gradlew.bat :app:validateDebugFirebaseConfig :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Probar en debug: directorio vacío, carga del municipio activo, búsqueda sin tilde, continuar, reiniciar app, cambiar y cancelar. Verificar el tema del sistema claro y oscuro.
