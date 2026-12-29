@@ -157,7 +157,6 @@ fun CatalogRoute(
     var query by rememberSaveable(municipality.id) { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
     var detailKey by rememberSaveable(municipality.id) { mutableStateOf<String?>(null) }
-    val detail = catalog?.matching(CatalogKind.ALL, "")?.firstOrNull { it.key() == detailKey }
 
     fun explore(filter: CatalogKind, focus: Boolean = false) {
         query = ""
@@ -230,8 +229,11 @@ fun CatalogRoute(
         }
     }
 
-    if (detail != null && catalog != null) {
-        EntryDialog(detail, catalog, municipality, onDismiss = { detailKey = null })
+    catalog?.let { available ->
+        val detail = available.matching(CatalogKind.ALL, "").firstOrNull { it.key() == detailKey }
+        if (detail != null) {
+            EntryDialog(detail, available, municipality, onDismiss = { detailKey = null })
+        }
     }
 }
 

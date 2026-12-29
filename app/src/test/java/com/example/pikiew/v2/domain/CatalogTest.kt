@@ -24,7 +24,10 @@ class CatalogTest {
             offer.copy(id = "starts-now", startsAt = now)
         ), emptyList())
         assertEquals(listOf("offer-a", "starts-now"), catalog.visibleAt(now).offers.map { it.id })
-        assertEquals(emptyList<Offer>(), catalog.visibleAt(after).offers)
+        // At the exact transition the old offers expire and the scheduled offer starts.
+        assertEquals(listOf("offer-a", "starts-now"), catalog.visibleAt(after.minusNanos(1)).offers.map { it.id })
+        assertEquals(listOf("future"), catalog.visibleAt(after).offers.map { it.id })
+        assertEquals(emptyList<Offer>(), catalog.visibleAt(after.plusSeconds(3600)).offers)
     }
 
     @Test
