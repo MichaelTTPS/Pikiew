@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="v2_brand">pikiew</string>
+    <string name="v2_brand">pikiew.</string>
     <string name="v2_municipalities_loading">Cargando municipios…</string>
     <string name="v2_municipalities_error">No se han podido cargar los municipios</string>
     <string name="v2_municipalities_error_hint">Comprueba tu conexión e inténtalo de nuevo.</string>

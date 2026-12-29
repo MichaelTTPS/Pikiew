@@ -119,7 +119,8 @@ private fun MunicipalitySelector(
     var search by rememberSaveable { mutableStateOf("") }
     var candidateId by rememberSaveable(state.selected?.id) { mutableStateOf(state.selected?.id) }
     val visible = state.available.matching(search)
-    val candidate = state.available.selectedBy(candidateId)
+    // An existing selection must not confirm a town hidden by the current search.
+    val candidate = visible.selectedBy(candidateId)
     val focusManager = LocalFocusManager.current
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {

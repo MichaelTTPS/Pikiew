@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="v2_brand">pikiew</string>
+    <string name="v2_brand">pikiew.</string>
     <string name="v2_municipalities_loading">Loading towns…</string>
     <string name="v2_municipalities_error">Unable to load towns</string>
     <string name="v2_municipalities_error_hint">Check your connection and try again.</string>
