@@ -1,5 +1,7 @@
 # Pikiew 
 
+> Rama de desarrollo de Pikiew 2.0: la funcionalidad descrita más abajo corresponde al punto de partida histórico. Consulta [la configuración de entornos](docs/firebase-environments.md) antes de compilar o ejecutar la app.
+
 **Pikiew** es una aplicación móvil nativa diseñada para centralizar la vida municipal de Orduña. Conecta a vecinos, comercios locales y al ayuntamiento en una sola plataforma digital, facilitando la comunicación, el comercio de proximidad y la participación ciudadana.
 
 ![Pikiew Banner](https://res.cloudinary.com/dgsqptt6k/image/upload/v1779641107/uizbvf66o.png)
@@ -49,11 +51,13 @@ La base de datos está organizada bajo una jerarquía escalable por municipios:
 
 1. Clona este repositorio:
    ```bash
-   git clone https://github.com/tu-usuario/pikiew.git
+   git clone https://github.com/MichaelTTPS/Pikiew.git
+   cd Pikiew
+   git switch --track origin/feature/pikiew-2.0
    ```
 2. Abre el proyecto en **Android Studio (Ladybug o superior)**.
-3. Asegúrate de tener configurado tu archivo `google-services.json` en la carpeta `app/`.
-4. Sincroniza con Gradle y pulsa **Run**.
+3. Configura únicamente `app/src/debug/google-services.json` con el proyecto de desarrollo. No uses la configuración histórica.
+4. Sincroniza con Gradle; comprueba la compilación, las pruebas y Lint antes de ejecutar la app. Véase [configuración de entornos](docs/firebase-environments.md).
 
 ## Conclusiones y Futuro
 Pikiew nació como un proyecto para la asignatura de **IPE2** y ha evolucionado hasta convertirse en una herramienta funcional completa. 

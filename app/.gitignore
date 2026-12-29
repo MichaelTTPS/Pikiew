@@ -1,1 +1,4 @@
 /build
+
+# Firebase configuration is provisioned locally for each build type.
+google-services.json

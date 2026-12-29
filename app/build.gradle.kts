@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.gradle.api.JavaVersion
 
 plugins {
@@ -11,16 +12,20 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.pikiew"
+        applicationId = "com.michaelttps.pikiew"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -38,7 +43,52 @@ android {
     }
 }
 
-// Removed deprecated kotlin block for AGP 9.0 compatibility
+// Fail closed: never let the development build use the legacy Firebase configuration.
+val debugFirebaseConfig = layout.projectDirectory.file("src/debug/google-services.json").asFile
+val rootFirebaseConfig = layout.projectDirectory.file("google-services.json").asFile
+val mainFirebaseConfig = layout.projectDirectory.file("src/main/google-services.json").asFile
+
+val validateDebugFirebaseConfig = tasks.register("validateDebugFirebaseConfig") {
+    doLast {
+        if (rootFirebaseConfig.exists() || mainFirebaseConfig.exists()) {
+            throw GradleException("Remove shared google-services.json files. Use app/src/debug/google-services.json only.")
+        }
+        if (!debugFirebaseConfig.isFile) {
+            throw GradleException("Missing app/src/debug/google-services.json. Download it from pikiew-dev-michaelttps.")
+        }
+        val config = JsonSlurper().parse(debugFirebaseConfig) as? Map<*, *>
+            ?: throw GradleException("Invalid development Firebase configuration.")
+        val projectInfo = config["project_info"] as? Map<*, *>
+        if (projectInfo?.get("project_id") != "pikiew-dev-michaelttps" ||
+            projectInfo?.get("project_number")?.toString() != "212559781892") {
+            throw GradleException("Debug Firebase configuration must belong to pikiew-dev-michaelttps.")
+        }
+        val clients = config["client"] as? List<*>
+        val hasDebugClient = clients.orEmpty().any { client ->
+            val clientInfo = (client as? Map<*, *>)?.get("client_info") as? Map<*, *>
+            val androidInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+            androidInfo?.get("package_name") == "com.michaelttps.pikiew.dev"
+        }
+        if (!hasDebugClient) {
+            throw GradleException("Missing Android client com.michaelttps.pikiew.dev in development Firebase configuration.")
+        }
+    }
+}
+
+val validateReleaseFirebaseConfig = tasks.register("validateReleaseFirebaseConfig") {
+    doLast {
+        throw GradleException("Release builds are disabled until a separate production Firebase project is configured.")
+    }
+}
+
+tasks.matching { it.name == "processDebugGoogleServices" }.configureEach {
+    dependsOn(validateDebugFirebaseConfig)
+}
+tasks.matching { it.name == "processReleaseGoogleServices" }.configureEach {
+    dependsOn(validateReleaseFirebaseConfig)
+}
+
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

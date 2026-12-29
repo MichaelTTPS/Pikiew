@@ -12,13 +12,16 @@ import java.io.File
 
 object CloudinaryRepository {
 
-    private val cloudName = "dgsqptt6k"
-    private val uploadPreset = "pikiew_uploads"
+    private val cloudName = ""
+    private val uploadPreset = ""
     private val uploadUrl = "https://api.cloudinary.com/v1_1/$cloudName/image/upload"
     private val client = OkHttpClient()
 
     suspend fun subirImagen(archivo: File): Result<String> {
         return withContext(Dispatchers.IO) {
+            if (cloudName.isBlank() || uploadPreset.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("Subida de imagenes deshabilitada hasta configurar almacenamiento separado."))
+            }
             try {
                 val requestBody = MultipartBody.Builder()
                     .setType(MultipartBody.FORM)
