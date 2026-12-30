@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +47,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -88,13 +94,25 @@ import com.example.pikiew.v2.domain.Municipality
 import com.example.pikiew.v2.domain.Offer
 import com.example.pikiew.v2.domain.PublicCatalog
 import com.example.pikiew.v2.domain.Shop
+import com.example.pikiew.v2.domain.favoriteKey
 import com.example.pikiew.v2.domain.key
 import com.example.pikiew.v2.domain.kind
 import com.example.pikiew.v2.domain.popDetail
 import com.example.pikiew.v2.domain.pushDetail
 import com.example.pikiew.v2.ui.account.AccountRoute
 import com.example.pikiew.v2.ui.account.AccountViewModel
+import com.example.pikiew.v2.ui.favorites.FavoriteAccess
+import com.example.pikiew.v2.ui.favorites.FavoriteButton
+import com.example.pikiew.v2.ui.favorites.FavoriteHeart
+import com.example.pikiew.v2.ui.favorites.FavoriteNotice
+import com.example.pikiew.v2.ui.favorites.FavoritesState
+import com.example.pikiew.v2.ui.favorites.FavoritesViewModel
+import com.example.pikiew.v2.ui.favorites.SavedScreen
+import com.example.pikiew.v2.ui.favorites.actionLabel
+import com.example.pikiew.v2.ui.favorites.explanation
+import com.example.pikiew.v2.ui.favorites.favoriteAccess
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
@@ -129,16 +147,29 @@ fun CatalogRoute(
     municipality: Municipality,
     viewModel: CatalogViewModel,
     accountViewModel: AccountViewModel,
+    favoritesViewModel: FavoritesViewModel,
     onChangeTown: () -> Unit
 ) {
     val raw by viewModel.state.collectAsStateWithLifecycle()
     val account by accountViewModel.state.collectAsStateWithLifecycle()
+    val rawFavorites by favoritesViewModel.state.collectAsStateWithLifecycle()
+    val access = account.favoriteAccess()
+    val favoriteUid = account.identity?.uid?.takeIf { access == FavoriteAccess.READY }
+    // Never render another account's private list during a session transition.
+    val favorites = rawFavorites.takeIf { favoriteUid != null && it.uid == favoriteUid } ?: FavoritesState()
+    val favoriteController = favoritesViewModel.controller
+
+    fun refreshAll() {
+        viewModel.reload(municipality.id)
+        favoriteController.refresh()
+    }
+
     // Never draw data from the previous municipality, even for one frame.
     val state = raw.takeIf { it.municipalityId == municipality.id } ?: CatalogState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, municipality.id) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.reload(municipality.id)
+            if (event == Lifecycle.Event.ON_RESUME) refreshAll()
         }
         lifecycle.addObserver(observer)
         onDispose {
@@ -164,6 +195,80 @@ fun CatalogRoute(
     val homeListState = rememberSaveable(municipality.id, saver = LazyListState.Saver) { LazyListState() }
     val exploreListState = rememberSaveable(municipality.id, kind, query, saver = LazyListState.Saver) { LazyListState() }
     val focusManager = LocalFocusManager.current
+    var savedKind by rememberSaveable(municipality.id, favoriteUid) { mutableStateOf(CatalogKind.ALL) }
+    val savedListState = rememberSaveable(municipality.id, favoriteUid, savedKind, saver = LazyListState.Saver) { LazyListState() }
+    var favoritePrompt by remember(municipality.id, account.identity?.uid) { mutableStateOf<FavoriteAccess?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(favoriteController, favoriteUid, context) {
+        snackbar.currentSnackbarData?.dismiss()
+        favoriteController.notices.collectLatest { notice ->
+            val label = when (notice) {
+                FavoriteNotice.SAVED -> R.string.v2_fav_saved_notice
+                FavoriteNotice.REMOVED -> R.string.v2_fav_removed_notice
+                FavoriteNotice.CHANGE_FAILED -> R.string.v2_fav_change_failed
+                FavoriteNotice.LOAD_FAILED -> R.string.v2_fav_load_failed
+                FavoriteNotice.CONCURRENT_CHANGE -> R.string.v2_fav_concurrent
+            }
+            val result = snackbar.showSnackbar(
+                message = context.getString(label),
+                actionLabel = if (notice == FavoriteNotice.SAVED) context.getString(R.string.v2_fav_view_saved) else null,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed && favoriteUid != null) {
+                focusManager.clearFocus()
+                detailStack = arrayListOf()
+                savedKind = CatalogKind.ALL
+                destination = Destination.SAVED
+                favoriteController.refresh()
+            }
+        }
+    }
+
+    fun openProfile() {
+        focusManager.clearFocus()
+        focusSearch = false
+        detailStack = arrayListOf()
+        destination = Destination.PROFILE
+    }
+
+    val favoriteButton: FavoriteButton = { entry, overlay ->
+        val favoriteKey = entry.favoriteKey(municipality.id)
+        FavoriteHeart(
+            title = entry.title,
+            saved = favorites.isSaved(favoriteKey),
+            enabled = !account.busy && when (access) {
+                FavoriteAccess.READY -> favorites.canChange(favoriteKey)
+                FavoriteAccess.LOADING -> false
+                else -> true
+            },
+            overlay = overlay,
+            onToggle = {
+                if (access == FavoriteAccess.READY && favoriteUid != null) favoriteController.toggle(favoriteUid, favoriteKey)
+                else if (access != FavoriteAccess.LOADING) favoritePrompt = access
+            }
+        )
+    }
+
+    favoritePrompt?.takeIf { it == access }?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { favoritePrompt = null },
+            title = { Text(stringResource(R.string.v2_fav_your_collection)) },
+            text = { Text(stringResource(prompt.explanation())) },
+            confirmButton = {
+                TextButton(onClick = { favoritePrompt = null; openProfile() }) {
+                    Text(stringResource(prompt.actionLabel()))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { favoritePrompt = null }) { Text(stringResource(R.string.v2_cancel)) }
+            }
+        )
+    }
+    LaunchedEffect(access) {
+        if (favoritePrompt != access) favoritePrompt = null
+    }
 
     fun openDetail(entry: CatalogEntry) {
         focusSearch = false
@@ -195,9 +300,11 @@ fun CatalogRoute(
                 state = state,
                 catalog = catalog,
                 entry = catalog?.detail(detailKey),
+                favoriteButton = favoriteButton,
+                snackbar = snackbar,
                 onBack = ::goBack,
                 onOpenEntry = ::openDetail,
-                onRetry = { viewModel.reload(municipality.id) }
+                onRetry = ::refreshAll
             )
         }
         return
@@ -205,6 +312,7 @@ fun CatalogRoute(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 Destination.entries.forEach { target ->
@@ -213,6 +321,7 @@ fun CatalogRoute(
                         onClick = {
                             focusSearch = false
                             destination = target
+                            if (target == Destination.SAVED) favoriteController.refresh()
                         },
                         icon = { Icon(target.icon, contentDescription = null) },
                         label = { Text(stringResource(target.label), maxLines = 1) },
@@ -230,12 +339,13 @@ fun CatalogRoute(
             Header(
                 municipality = municipality,
                 onChangeTown = onChangeTown,
-                onRefresh = { viewModel.reload(municipality.id) },
+                onRefresh = ::refreshAll,
                 loading = state.loading
             )
             when (destination) {
                 Destination.HOME -> HomeScreen(
                     municipality, state, catalog, homeListState, Modifier.weight(1f),
+                    favoriteButton = favoriteButton,
                     onSearch = { explore(CatalogKind.ALL, focus = true) },
                     onCategory = { explore(it) },
                     onDetail = ::openDetail,
@@ -244,6 +354,7 @@ fun CatalogRoute(
                 Destination.EXPLORE -> ExploreScreen(
                     municipality, state, catalog, kind, query, focusSearch,
                     exploreListState, Modifier.weight(1f),
+                    favoriteButton = favoriteButton,
                     onQuery = { query = it },
                     onKind = { kind = it },
                     onFocusConsumed = { focusSearch = false },
@@ -251,21 +362,24 @@ fun CatalogRoute(
                     onDetail = ::openDetail,
                     onRetry = { viewModel.reload(municipality.id) }
                 )
-                Destination.SAVED -> {
-                    val signedIn = account.identity != null
-                    GuestScreen(
-                        R.string.v2_saved,
-                        when {
-                            !account.initialized -> R.string.v2_account_checking
-                            signedIn -> R.string.v2_saved_account_pending
-                            else -> R.string.v2_saved_guest_auth
-                        },
-                        Icons.Outlined.FavoriteBorder,
-                        if (signedIn || !account.initialized) R.string.v2_explore else R.string.v2_account_login,
-                        { if (signedIn || !account.initialized) explore(CatalogKind.ALL) else destination = Destination.PROFILE },
-                        Modifier.weight(1f)
-                    )
-                }
+                Destination.SAVED -> SavedScreen(
+                    town = municipality,
+                    catalogState = state,
+                    catalog = catalog,
+                    access = access,
+                    state = favorites,
+                    filter = savedKind,
+                    listState = savedListState,
+                    modifier = Modifier.weight(1f),
+                    onFilter = { savedKind = it },
+                    onDetail = ::openDetail,
+                    onRemove = { key -> favoriteUid?.let { uid -> favoriteController.set(uid, key, false) } },
+                    onProfile = ::openProfile,
+                    onExplore = { explore(CatalogKind.ALL) },
+                    onChangeTown = onChangeTown,
+                    onRetry = ::refreshAll,
+                    favoriteButton = favoriteButton
+                )
                 Destination.PROFILE -> AccountRoute(
                     municipality, account, accountViewModel.controller, Modifier.weight(1f), onChangeTown
                 )
@@ -331,6 +445,7 @@ private fun HomeScreen(
     catalog: PublicCatalog?,
     listState: LazyListState,
     modifier: Modifier,
+    favoriteButton: FavoriteButton,
     onSearch: () -> Unit,
     onCategory: (CatalogKind) -> Unit,
     onDetail: (CatalogEntry) -> Unit,
@@ -404,7 +519,7 @@ private fun HomeScreen(
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             offers.forEach { offer ->
-                                OfferTile(offer, catalog, town, Modifier.weight(1f)) { onDetail(offer) }
+                                OfferTile(offer, catalog, town, Modifier.weight(1f), favoriteButton) { onDetail(offer) }
                             }
                         }
                     }
@@ -416,7 +531,7 @@ private fun HomeScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             catalog.events.take(3).forEach { event ->
-                                CatalogRow(event, catalog, town) { onDetail(event) }
+                                CatalogRow(event, catalog, town, favoriteButton) { onDetail(event) }
                             }
                         }
                     }
@@ -425,7 +540,7 @@ private fun HomeScreen(
                     SectionTitle(R.string.v2_local_shops) { onCategory(CatalogKind.SHOPS) }
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         catalog.shops.take(3).forEach { shop ->
-                            CatalogRow(shop, catalog, town) { onDetail(shop) }
+                            CatalogRow(shop, catalog, town, favoriteButton) { onDetail(shop) }
                         }
                     }
                 }
@@ -492,14 +607,17 @@ private fun SectionTitle(title: Int, onAll: (() -> Unit)?) {
 @Composable
 private fun OfferTile(
     offer: Offer, catalog: PublicCatalog, town: Municipality,
-    modifier: Modifier, onClick: () -> Unit
+    modifier: Modifier, favoriteButton: FavoriteButton, onClick: () -> Unit
 ) {
     Card(
         onClick = onClick, modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        EntryImage(offer, Modifier.fillMaxWidth().height(100.dp))
+        Box(Modifier.fillMaxWidth().height(112.dp)) {
+            EntryImage(offer, Modifier.matchParentSize())
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { favoriteButton(offer, true) }
+        }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(offer.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -525,7 +643,10 @@ internal fun EntryImage(entry: CatalogEntry, modifier: Modifier) {
 }
 
 @Composable
-internal fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Municipality, onClick: () -> Unit) {
+internal fun CatalogRow(
+    entry: CatalogEntry, catalog: PublicCatalog, town: Municipality,
+    favoriteButton: FavoriteButton? = null, onClick: () -> Unit
+) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -533,10 +654,11 @@ internal fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Munic
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.padding(start = 12.dp, end = if (favoriteButton == null) 12.dp else 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            EntryImage(entry, Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)))
+            EntryImage(entry, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -559,6 +681,7 @@ internal fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Munic
                     }
                 }
             }
+            favoriteButton?.invoke(entry, false)
         }
     }
 }
@@ -567,6 +690,7 @@ internal fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Munic
 private fun ExploreScreen(
     town: Municipality, state: CatalogState, catalog: PublicCatalog?,
     kind: CatalogKind, query: String, focusSearch: Boolean, listState: LazyListState, modifier: Modifier,
+    favoriteButton: FavoriteButton,
     onQuery: (String) -> Unit, onKind: (CatalogKind) -> Unit, onFocusConsumed: () -> Unit,
     onClear: () -> Unit, onDetail: (CatalogEntry) -> Unit, onRetry: () -> Unit
 ) {
@@ -612,7 +736,7 @@ private fun ExploreScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(matches, key = { it.key() }) { entry ->
-                    CatalogRow(entry, catalog, town) { onDetail(entry) }
+                    CatalogRow(entry, catalog, town, favoriteButton) { onDetail(entry) }
                 }
             }
         }
@@ -662,19 +786,6 @@ internal fun CatalogError(onRetry: () -> Unit) {
         Text(stringResource(R.string.v2_catalog_error), fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.v2_municipalities_error_hint), style = MaterialTheme.typography.bodyMedium)
         Button(onClick = onRetry) { Text(stringResource(R.string.v2_retry)) }
-    }
-}
-
-@Composable
-private fun GuestScreen(title: Int, hint: Int, icon: ImageVector, action: Int, onClick: () -> Unit, modifier: Modifier) {
-    Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(stringResource(title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        EmptyCard(hint, icon)
-        Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RoundedCornerShape(14.dp)) { Text(stringResource(action)) }
     }
 }
 

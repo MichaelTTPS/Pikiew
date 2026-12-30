@@ -53,15 +53,16 @@ import com.example.pikiew.v2.domain.selectedBy
 import com.example.pikiew.v2.ui.account.AccountViewModel
 import com.example.pikiew.v2.ui.catalog.CatalogRoute
 import com.example.pikiew.v2.ui.catalog.CatalogViewModel
+import com.example.pikiew.v2.ui.favorites.FavoritesViewModel
 
 @Composable
-fun MunicipalityRoute(viewModel: MunicipalityViewModel, catalogViewModel: CatalogViewModel, accountViewModel: AccountViewModel) {
+fun MunicipalityRoute(viewModel: MunicipalityViewModel, catalogViewModel: CatalogViewModel, accountViewModel: AccountViewModel, favoritesViewModel: FavoritesViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val ready = state as? MunicipalityState.Ready
     val chosen = ready?.selected
     if (ready != null && !ready.choosing && chosen != null) {
-        CatalogRoute(chosen, catalogViewModel, accountViewModel, onChangeTown = {
+        CatalogRoute(chosen, catalogViewModel, accountViewModel, favoritesViewModel, onChangeTown = {
             catalogViewModel.clear()
             viewModel.changeMunicipality()
         })

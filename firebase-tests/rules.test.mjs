@@ -34,6 +34,10 @@ before(async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     const t = Timestamp.fromMillis(1767225600000);
+    const now = Date.now();
+    const beforeNow = Timestamp.fromMillis(now - 86_400_000);
+    const afterNow = Timestamp.fromMillis(now + 86_400_000);
+    const later = Timestamp.fromMillis(now + 172_800_000);
     const docs = {
       "municipios/orduna": {nombre: "Orduña", activo: true},
       "municipios/otro-piloto": {nombre: "Municipio ficticio", activo: true},
@@ -42,8 +46,8 @@ before(async () => {
       "municipios/orduna/comercios/borrador-demo": {nombre: "Borrador", estado: "borrador"},
       "municipios/otro-piloto/comercios/tienda-demo": {nombre: "Tienda ficticia", estado: "publicado"},
       "municipios/inactivo/comercios/oculto": {nombre: "Oculto", estado: "publicado"},
-      "municipios/orduna/ofertas/oferta-demo": {titulo: "Oferta ficticia", comercioId: "panaderia-demo", estado: "publicado"},
-      "municipios/orduna/eventos/evento-demo": {titulo: "Evento ficticio", estado: "publicado"},
+      "municipios/orduna/ofertas/oferta-demo": {titulo: "Oferta ficticia", comercioId: "panaderia-demo", estado: "publicado", inicio: beforeNow, fin: afterNow},
+      "municipios/orduna/eventos/evento-demo": {titulo: "Evento ficticio", estado: "publicado", inicio: afterNow, fin: later},
       "usuarios/vecino-a": {nombre: "Perfil A", municipioPreferido: "orduna", creadoEn: t, actualizadoEn: t},
       "usuarios/vecino-b": {nombre: "Perfil B", municipioPreferido: "orduna", creadoEn: t, actualizadoEn: t},
       "usuarios/vecino-a/guardados/evento:orduna:evento-demo": {tipo: "evento", municipioId: "orduna", entityId: "evento-demo", fecha: t},
@@ -56,8 +60,8 @@ before(async () => {
     for (const [path, data] of Object.entries(docs)) await setDoc(doc(db, path), data);
   });
   guest = env.unauthenticatedContext().firestore();
-  alice = env.authenticatedContext("vecino-a").firestore();
-  bob = env.authenticatedContext("vecino-b").firestore();
+  alice = env.authenticatedContext("vecino-a", {email_verified: true}).firestore();
+  bob = env.authenticatedContext("vecino-b", {email_verified: true}).firestore();
 });
 after(async () => { if (env) await env.cleanup(); });
 
@@ -129,6 +133,11 @@ test("perfil: permite nombre y municipio activo, pero no escalada de privilegios
 test("guardados: lista privada, paginada y sin acceso cruzado", async () => {
   const snap = await assertSucceeds(list(alice, "usuarios/vecino-a/guardados", limit(50)));
   assert.equal(snap.size, 2);
+  const first = await assertSucceeds(list(alice, "usuarios/vecino-a/guardados", orderBy(documentId()), limit(1)));
+  const next = await assertSucceeds(list(alice, "usuarios/vecino-a/guardados", orderBy(documentId()), startAfter(first.docs[0]), limit(50)));
+  assert.equal(next.size, 1);
+  assert.notEqual(first.docs[0].id, next.docs[0].id);
+  await assertFails(list(alice, "usuarios/vecino-a/guardados", limit(51)));
   await assertFails(list(alice, "usuarios/vecino-a/guardados"));
   await assertFails(list(bob, "usuarios/vecino-a/guardados", limit(50)));
   await assertFails(get(guest, "usuarios/vecino-a/guardados/evento:orduna:evento-demo"));
@@ -150,12 +159,76 @@ test("guardados: rechaza referencias falsas, borradores, entidades ajenas al mun
   await assertFails(setDoc(doc(alice, root + "comercio:inactivo:oculto"), saved("comercio", "inactivo", "oculto")));
   await assertFails(setDoc(doc(alice, root + "oferta:orduna:inexistente"), saved("oferta", "orduna", "inexistente")));
   await assertFails(setDoc(doc(bob, root + "oferta:orduna:oferta-demo"), saved("oferta", "orduna", "oferta-demo")));
-  const orphan = env.authenticatedContext("sin-perfil").firestore();
+  const orphan = env.authenticatedContext("sin-perfil", {email_verified: true}).firestore();
   await assertFails(setDoc(doc(orphan, "usuarios/sin-perfil/guardados/comercio:orduna:panaderia-demo"), saved()));
 });
 test("guardados: puede retirar un contenido que ya no existe", async () => {
   await assertSucceeds(deleteDoc(doc(alice, "usuarios/vecino-a/guardados/evento:orduna:retirado")));
 });
+test("guardados: el propietario sin correo verificado no puede leer ni modificar", async () => {
+  const unverified = env.authenticatedContext("vecino-a", {email_verified: false}).firestore();
+  const noClaim = env.authenticatedContext("vecino-a").firestore();
+  const root = "usuarios/vecino-a/guardados/";
+  const existing = root + "evento:orduna:evento-demo";
+  const legitimateData = (await assertSucceeds(get(alice, existing))).data();
+  for (const db of [unverified, noClaim]) {
+    await assertSucceeds(get(db, "usuarios/vecino-a"));
+    await assertSucceeds(get(db, "municipios/orduna/comercios/panaderia-demo"));
+    await assertFails(list(db, "usuarios/vecino-a/guardados", limit(50)));
+    await assertFails(get(db, existing));
+    await assertFails(setDoc(doc(db, root + "comercio:orduna:panaderia-demo"), saved()));
+    await assertFails(setDoc(doc(db, existing), legitimateData));
+    await assertFails(deleteDoc(doc(db, existing)));
+  }
+});
+
+test("guardados: permite oferta vigente, evento próximo y comercio de otro municipio", async () => {
+  for (const [kind, town, entity] of [
+    ["oferta", "orduna", "oferta-demo"],
+    ["evento", "orduna", "evento-demo"],
+    ["comercio", "otro-piloto", "tienda-demo"]
+  ]) {
+    const ref = doc(bob, "usuarios/vecino-b/guardados/" + kind + ":" + town + ":" + entity);
+    await assertSucceeds(setDoc(ref, saved(kind, town, entity)));
+    const copy = (await assertSucceeds(getDocFromServer(ref))).data();
+    await assertSucceeds(setDoc(ref, copy));
+    await assertFails(setDoc(ref, {...saved(kind, town, entity), title: "Campo no permitido"}));
+    await assertSucceeds(deleteDoc(ref));
+  }
+  await assertFails(setDoc(doc(bob, "usuarios/vecino-b/guardados/comercio:orduna:panaderia-demo"), {
+    ...saved(), fecha: Timestamp.fromMillis(1)
+  }));
+});
+
+test("guardados: rechaza altas con ofertas no vigentes, comercio oculto y eventos no próximos", async () => {
+  const now = Date.now();
+  const past = Timestamp.fromMillis(now - 172_800_000);
+  const earlier = Timestamp.fromMillis(now - 86_400_000);
+  const future = Timestamp.fromMillis(now + 86_400_000);
+  const later = Timestamp.fromMillis(now + 172_800_000);
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const docs = {
+      "municipios/orduna/ofertas/guardado-caducado": {estado: "publicado", comercioId: "panaderia-demo", inicio: past, fin: earlier},
+      "municipios/orduna/ofertas/guardado-futuro": {estado: "publicado", comercioId: "panaderia-demo", inicio: future, fin: later},
+      "municipios/orduna/ofertas/guardado-oculto": {estado: "publicado", comercioId: "borrador-demo", inicio: earlier, fin: future},
+      "municipios/orduna/ofertas/guardado-sin-fechas": {estado: "publicado", comercioId: "panaderia-demo"},
+      "municipios/orduna/eventos/guardado-pasado": {estado: "publicado", inicio: past, fin: earlier},
+      "municipios/orduna/eventos/guardado-en-curso": {estado: "publicado", inicio: earlier, fin: future},
+      "municipios/orduna/eventos/guardado-invalido": {estado: "publicado", inicio: later, fin: future}
+    };
+    for (const [path, data] of Object.entries(docs)) await setDoc(doc(db, path), data);
+  });
+  const denied = [
+    ["oferta", "guardado-caducado"], ["oferta", "guardado-futuro"],
+    ["oferta", "guardado-oculto"], ["oferta", "guardado-sin-fechas"],
+    ["evento", "guardado-pasado"], ["evento", "guardado-en-curso"], ["evento", "guardado-invalido"]
+  ];
+  for (const [kind, entity] of denied) {
+    await assertFails(setDoc(doc(alice, "usuarios/vecino-a/guardados/" + kind + ":" + entity), saved(kind, "orduna", entity)));
+  }
+});
+
 test("privilegios comerciales y rutas históricas: cerrados hasta implementar autorización", async () => {
   await assertFails(get(alice, "solicitudesComerciales/solicitud-demo"));
   await assertFails(setDoc(doc(alice, "solicitudesComerciales/otra"), {uid: "vecino-a", estado: "aprobado"}));

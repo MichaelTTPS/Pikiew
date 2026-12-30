@@ -183,3 +183,50 @@ gestión comercial. Antes de publicar habrá que completar el flujo de eliminaci
 coordinada de cuenta, revisar las plantillas y la política de privacidad. Revisar la
 protección contra enumeración de correos en la consola del proyecto dev si estuviera
 disponible; la app usa mensajes genéricos, pero esto no sustituye la protección de backend.
+
+
+## Guardados personales (bloque Android)
+
+Los favoritos pertenecen al UID global de una cuenta con correo verificado y perfil
+completo. Se almacenan exclusivamente en `usuarios/{uid}/guardados/{id}`, con
+ID estable `tipo:municipioId:entityId` y los cuatro campos previstos en el contrato.
+No se duplican fotografías, nombres, descripciones, precios, correos ni datos de
+perfil dentro de Guardados. Una transacción lee el ID, crea solo si no existe y
+conserva la fecha original; eliminar es idempotente y no exige que el contenido
+original siga publicado. Se lee el resultado del servidor, no se confirma una
+escritura local en cola. El corazón muestra la intención durante la operación y
+se revierte/reconcilia en caso de fallo. Doble pulsación del mismo ID se bloquea
+mientras esté pendiente. Sesión distinta cancela tareas y elimina el estado anterior.
+
+La colección se consulta por UID y páginas de hasta 50, incluso si hay guardados
+en distintos municipios. Se sincroniza con el servidor al entrar en Guardados,
+volver a primer plano o pulsar actualizar; no hay una suscripción en tiempo
+real permanente ni modo offline en este bloque. Se presentan los del municipio
+activo, más el contador de otros municipios y acceso al selector para consultarlos.
+Filtros por tipo, orden de guardado más reciente, pantallas vacías y estados de
+error. Si un elemento ya no es visible en el catálogo, solo se muestra un aviso
+neutro y el control para retirar la referencia, nunca una copia de información
+retirada. No se eliminan automáticamente los favoritos caducados.
+
+Seguridad: ahora todas las operaciones de guardados exigen el UID propietario
+y `request.auth.token.email_verified == true` de Firebase Auth. Crear exige
+además perfil existente, marca de tiempo de servidor, referencia válida y
+municipio activo. Para una oferta se verifica en reglas su vigencia con
+`request.time` y el comercio publicado en ese municipio; para un evento se
+verifica que sea próximo y tenga un intervalo válido. El catálogo público y
+los permisos del perfil no cambian. Las reglas se prueban antes de desplegar;
+no desplegar en `pikiew` histórico.
+
+Validación:
+1. `firebase.cmd emulators:exec --only firestore --project demo-pikiew-rules "npm.cmd --prefix firebase-tests test"`
+2. Si las 15 pruebas de reglas pasan, desplegar únicamente en
+   `firebase.cmd deploy --only firestore:rules --project pikiew-dev-michaelttps`.
+3. `.\gradlew.bat :app:validateDebugFirebaseConfig :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`.
+4. Probar como visitante y cuenta no verificada; el corazón ofrece acceso a
+   Perfil, sin escribir datos. Con cuenta verificada, guardar un comercio,
+   oferta y plan desde las fichas y los listados. Abrir Guardados, filtrar,
+   navegar al detalle, quitar, comprobar el retorno de los corazones y reiniciar
+   la app. Probar cambio de municipio, fallo de red y segunda cuenta aislada.
+5. Con dos dispositivos de prueba de la misma cuenta, guardar en uno y actualizar
+   Guardados en el otro. Retirar/caducar una ficha solo en Dev y comprobar
+   eliminación de la referencia sin reabrir el contenido.

@@ -110,4 +110,25 @@
     <string name="v2_account_reset_sent">Si existe una cuenta con ese correo, recibirás las instrucciones para recuperar la contraseña.</string>
     <string name="v2_account_verification_sent">Se ha solicitado el correo de verificación. Revisa también la carpeta de spam.</string>
     <string name="v2_account_signed_out">Has cerrado sesión.</string>
+    <string name="v2_fav_remove_named">Quitar %1$s de guardados</string>
+    <string name="v2_fav_save_named">Guardar %1$s</string>
+    <string name="v2_fav_guest_hint">Inicia sesión o crea una cuenta para conservar tus comercios, ofertas y planes favoritos.</string>
+    <string name="v2_fav_verify_hint">Verifica tu correo electrónico para guardar contenido en tu cuenta.</string>
+    <string name="v2_fav_profile_hint">Completa tu perfil para empezar a guardar contenido.</string>
+    <string name="v2_fav_your_collection">Tu colección personal</string>
+    <string name="v2_fav_town_count">%1$s · Guardados: %2$d</string>
+    <string name="v2_fav_other_towns">Guardados en otros municipios: %1$d</string>
+    <string name="v2_fav_change_town">Cambiar</string>
+    <string name="v2_fav_load_failed">No se han podido cargar tus guardados</string>
+    <string name="v2_fav_empty_title">Todo lo que te gusta, en un sitio</string>
+    <string name="v2_fav_empty_hint">Pulsa el corazón de un comercio, una oferta o un plan para encontrarlo aquí.</string>
+    <string name="v2_fav_filter_empty">No tienes guardados de este tipo</string>
+    <string name="v2_fav_show_all">Ver todos los guardados</string>
+    <string name="v2_fav_filter_count">%1$s (%2$d)</string>
+    <string name="v2_fav_unavailable">Contenido no disponible</string>
+    <string name="v2_fav_saved_notice">Añadido a tus guardados</string>
+    <string name="v2_fav_removed_notice">Eliminado de tus guardados</string>
+    <string name="v2_fav_change_failed">No se pudo confirmar el cambio. Revisa la conexión y tus guardados.</string>
+    <string name="v2_fav_concurrent">Tus guardados han cambiado en otro dispositivo.</string>
+    <string name="v2_fav_view_saved">Ver guardados</string>
 </resources>

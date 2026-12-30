@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.pikiew.v2.data.FirebaseAccountRepository
 import com.example.pikiew.v2.data.FirestoreCatalogRepository
+import com.example.pikiew.v2.data.FirestoreFavoritesRepository
 import com.example.pikiew.v2.data.FirestoreMunicipalityRepository
 import com.example.pikiew.v2.data.PreferencesMunicipalitySelectionStore
 import com.example.pikiew.v2.ui.MunicipalityRoute
@@ -15,6 +16,7 @@ import com.example.pikiew.v2.ui.MunicipalityViewModel
 import com.example.pikiew.v2.ui.PikiewV2Theme
 import com.example.pikiew.v2.ui.account.AccountViewModel
 import com.example.pikiew.v2.ui.catalog.CatalogViewModel
+import com.example.pikiew.v2.ui.favorites.FavoritesViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -35,6 +37,9 @@ class MainActivity : ComponentActivity() {
                     AccountViewModel::class.java -> AccountViewModel(
                         FirebaseAccountRepository(FirebaseAuth.getInstance(), firestore)
                     ) as T
+                    FavoritesViewModel::class.java -> FavoritesViewModel(
+                        FirestoreFavoritesRepository(FirebaseAuth.getInstance(), firestore)
+                    ) as T
                     CatalogViewModel::class.java -> CatalogViewModel(FirestoreCatalogRepository(firestore)) as T
                     else -> error("Unsupported ViewModel")
                 }
@@ -43,9 +48,11 @@ class MainActivity : ComponentActivity() {
         val viewModel = ViewModelProvider(this, factory)[MunicipalityViewModel::class.java]
         val catalogViewModel = ViewModelProvider(this, factory)[CatalogViewModel::class.java]
         val accountViewModel = ViewModelProvider(this, factory)[AccountViewModel::class.java]
+        val favoritesViewModel = ViewModelProvider(this, factory)[FavoritesViewModel::class.java]
+        favoritesViewModel.observeAccount(accountViewModel.state)
         setContent {
             PikiewV2Theme {
-                MunicipalityRoute(viewModel, catalogViewModel, accountViewModel)
+                MunicipalityRoute(viewModel, catalogViewModel, accountViewModel, favoritesViewModel)
             }
         }
     }

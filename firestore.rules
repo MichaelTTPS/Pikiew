@@ -4,6 +4,9 @@ service cloud.firestore {
     function own(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
+    function verifiedOwner(uid) {
+      return own(uid) && request.auth.token.email_verified == true;
+    }
     function boundedList() {
       return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 50;
     }
@@ -24,14 +27,27 @@ service cloud.firestore {
           (safeId(data.municipioPreferido) && activeMunicipality(data.municipioPreferido))) &&
         data.creadoEn is timestamp && data.actualizadoEn is timestamp;
     }
+    function shopIsPublished(m, entityId) {
+      return get(/databases/$(database)/documents/municipios/$(m)/comercios/$(entityId)).data.estado == 'publicado';
+    }
+    function offerIsCurrent(m, entityId) {
+      let offer = get(/databases/$(database)/documents/municipios/$(m)/ofertas/$(entityId)).data;
+      return offer.estado == 'publicado' &&
+        offer.inicio is timestamp && offer.fin is timestamp &&
+        offer.inicio <= request.time && request.time < offer.fin &&
+        safeId(offer.comercioId) && shopIsPublished(m, offer.comercioId);
+    }
+    function eventIsUpcoming(m, entityId) {
+      let event = get(/databases/$(database)/documents/municipios/$(m)/eventos/$(entityId)).data;
+      return event.estado == 'publicado' &&
+        event.inicio is timestamp && event.fin is timestamp &&
+        request.time <= event.inicio && event.inicio < event.fin;
+    }
     function targetIsPublished(m, kind, entityId) {
       return activeMunicipality(m) && (
-        (kind == 'comercio' &&
-          get(/databases/$(database)/documents/municipios/$(m)/comercios/$(entityId)).data.estado == 'publicado') ||
-        (kind == 'oferta' &&
-          get(/databases/$(database)/documents/municipios/$(m)/ofertas/$(entityId)).data.estado == 'publicado') ||
-        (kind == 'evento' &&
-          get(/databases/$(database)/documents/municipios/$(m)/eventos/$(entityId)).data.estado == 'publicado')
+        (kind == 'comercio' && shopIsPublished(m, entityId)) ||
+        (kind == 'oferta' && offerIsCurrent(m, entityId)) ||
+        (kind == 'evento' && eventIsUpcoming(m, entityId))
       );
     }
     function validSaved(id, data) {
@@ -76,15 +92,16 @@ service cloud.firestore {
         request.resource.data.actualizadoEn == request.time;
 
       match /guardados/{id} {
-        allow get: if own(uid);
-        allow list: if own(uid) && boundedList();
-        allow create: if own(uid) &&
+        // Verification is a JWT claim from Firebase Auth, not a client-written field.
+        allow get: if verifiedOwner(uid);
+        allow list: if verifiedOwner(uid) && boundedList();
+        allow create: if verifiedOwner(uid) &&
           exists(/databases/$(database)/documents/usuarios/$(uid)) &&
           validSaved(id, request.resource.data);
         // An identical retry is harmless. Mutation of a saved reference is forbidden.
-        allow update: if own(uid) && request.resource.data == resource.data;
+        allow update: if verifiedOwner(uid) && request.resource.data == resource.data;
         // Allow removing a saved reference even after the linked public entity is retired.
-        allow delete: if own(uid);
+        allow delete: if verifiedOwner(uid);
       }
     }
 

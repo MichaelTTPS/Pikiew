@@ -24,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import com.example.pikiew.v2.domain.Offer
 import com.example.pikiew.v2.domain.PublicCatalog
 import com.example.pikiew.v2.domain.Shop
 import com.example.pikiew.v2.domain.key
+import com.example.pikiew.v2.ui.favorites.FavoriteButton
 
 @Composable
 internal fun CatalogDetailScreen(
@@ -48,13 +51,15 @@ internal fun CatalogDetailScreen(
     state: CatalogState,
     catalog: PublicCatalog?,
     entry: CatalogEntry?,
+    favoriteButton: FavoriteButton,
+    snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onOpenEntry: (CatalogEntry) -> Unit,
     onRetry: () -> Unit
 ) {
     // Keep a dedicated, navigable screen even when a server refresh is in
     // progress or an entry has expired, been removed, or been unpublished.
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -85,6 +90,7 @@ internal fun CatalogDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (entry != null) favoriteButton(entry, false)
                 IconButton(onClick = onRetry, enabled = !state.loading) {
                     Icon(
                         Icons.Outlined.Refresh,
@@ -154,7 +160,7 @@ internal fun CatalogDetailScreen(
                                     EmptyCard(R.string.v2_detail_empty_shop_offers, Icons.Outlined.LocalOffer)
                                 }
                                 else items(related, key = { it.key() }) { offer ->
-                                    CatalogRow(offer, catalog, town) { onOpenEntry(offer) }
+                                    CatalogRow(offer, catalog, town, favoriteButton) { onOpenEntry(offer) }
                                 }
                             }
                             is Offer -> {
