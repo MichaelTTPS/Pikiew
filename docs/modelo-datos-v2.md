@@ -299,3 +299,16 @@ un flujo separado. Permisos mínimos para publicar agenda, avisos y servicios
 oficiales únicamente del municipio correspondiente, sin acceso general a datos
 de residentes, solicitudes privadas comerciales o moderación global. 
 Las rutas institucionales siguen denegadas hasta su implementación.
+
+
+### Diagnóstico de revisión comercial
+
+El modo `--check --project pikiew-dev-michaelttps --uid <UID> --town orduna`
+es de solo lectura: si la solicitud está pendiente, comprueba los requisitos de
+municipio, perfil y Auth sin efectuar el commit; si está aprobada, verifica la
+ficha en borrador y la membresía asociada. No aprueba ni publica. La consulta
+administrativa de Auth usa explícitamente el proyecto Dev como proyecto de cuota.
+Si una API devuelve 403, se comunica la etapa y un código de error estructurado
+cuando esté disponible, sin imprimir el token, UID, correo ni cuerpo de error.
+No aumentar permisos ni cambiar reglas en respuesta a un error genérico; identificar
+el permiso o la configuración que falta y utilizar únicamente el proyecto Dev.
