@@ -84,3 +84,44 @@ Contrato exacto del lector en este bloque (campos opcionales pueden omitirse, no
 El catálogo usa rutas del municipio explícito, `estado == "publicado"`, orden por ID y páginas de hasta 50. Para el piloto, recorre las páginas de ese municipio y filtra en memoria. No hace consultas globales. La vigencia (inicio <= ahora < fin) y la existencia del comercio publicado se comprueban antes de mostrar ofertas; los próximos eventos se ordenan por inicio y no incluyen pasados. El tiempo de presentación usa la zona del municipio; el reloj local se revisa cada 15 s mientras se muestra. Al volver al primer plano se recarga desde el servidor; si falla, muestra reintento sin presentar datos potencialmente retirados. La caché sin conexión y los filtros por categoría comercial/índices especializados se implementarán según el crecimiento del piloto. Las reglas no cambian: el catálogo todavía es de solo lectura para clientes.
 
 Las fotos solo se muestran a partir de URLs HTTPS autorizadas en el catálogo, con alternativa gráfica sin imagen; no se usan las fotos ni los comercios ilustrativos del mockup. No se crean datos en producción ni desarrollo desde la app. Las nuevas pruebas unitarias usan datos ficticios locales; se amplía la suite de reglas con las consultas de Android. Verificar en dev vacío, conexión perdida y reintento; después validar contenido con datos de prueba explícitamente identificados y autorizados, nunca con copias de cuentas reales.
+
+
+## Lote de catálogo sintético para Pikiew Dev
+
+El script administrativo `scripts/seed-dev-catalog.cjs` crea exclusivamente 15 documentos con IDs `demo-*` bajo `municipios/orduna` del proyecto fijo `pikiew-dev-michaelttps`. No modifica el municipio, reglas, cuentas, Auth, datos antiguos ni datos comerciales reales. La escritura es atómica y exige que ninguno de los IDs exista; se comprueba previamente el municipio activo. Una repetición verifica el mismo lote sin renovar fechas ni escribir. Si hay una colisión, un lote incompleto o documentos modificados, se detiene sin sobrescribir. No hay comando de borrado. Cada documento tiene `datosPrueba: true`, `lotePrueba` y `anclaPrueba`, además del prefijo DEMO visible para distinguirlos.
+
+| Tipo | Documentos | Visibles inicialmente |
+| --- | ---: | ---: |
+| Comercios | 4 | 3 |
+| Ofertas | 7 | 3 |
+| Eventos | 4 | 2 |
+
+Casos no visibles: comercio en borrador, oferta futura, caducada, en borrador o asociada a un comercio no publicado, evento pasado y en borrador. Las fechas son relativas a la ejecución; los recuentos visibles cambian cuando pasa el tiempo. No importar en otro entorno.
+
+Desde la raíz, en PowerShell (Node 24 o superior y Google Cloud CLI autenticado):
+
+```powershell
+node --test scripts/seed-dev-catalog.test.cjs
+node scripts/seed-dev-catalog.cjs --plan
+
+try {
+    $env:PIKIEW_ACCESS_TOKEN = gcloud.cmd auth print-access-token
+    if ($LASTEXITCODE -ne 0 -or -not $env:PIKIEW_ACCESS_TOKEN) { throw "No se pudo obtener el token" }
+    node scripts/seed-dev-catalog.cjs --apply --project pikiew-dev-michaelttps
+    if ($LASTEXITCODE -ne 0) { throw "La carga no pudo verificarse" }
+} finally {
+    Remove-Item Env:\PIKIEW_ACCESS_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+El token temporal no se guarda en Git ni en ningún fichero. Para comprobar un lote ya creado se puede sustituir `--apply` por `--verify`. Las escrituras se hacen con permisos administrativos IAM; las reglas de cliente permanecen de solo lectura. Las pruebas Node simulan el REST API y no usan credenciales ni red.
+
+### Fotografías ilustrativas de prueba
+
+No representan establecimientos reales de Orduña. Usadas exclusivamente para verificar los componentes visuales, con licencia CC0 según sus fichas en Wikimedia Commons consultadas el 30/12/2026:
+
+- Café y cruasán: [Coffee-morning-breakfast-croissant](https://commons.wikimedia.org/wiki/File:Coffee-morning-breakfast-croissant_(24300690486).jpg), www.Pixel.la Free Stock Photos, CC0 1.0.
+- Libros: [Books at the bookstore](https://commons.wikimedia.org/wiki/File:Books_at_the_bookstore.jpg), MarkBuckawicki, CC0 1.0.
+- Frutas y verduras: [Village vegetables market](https://commons.wikimedia.org/wiki/File:Village_vegetables_market.jpg), RonRubs, CC0 1.0.
+
+Se usan sus miniaturas HTTPS remotas para el piloto técnico, sin registrar imágenes en Cloudinary o Storage. Las fechas y nombres comerciales son ficticios. Si el proveedor externo no entrega alguna imagen, la app muestra la alternativa gráfica; el alojamiento multimedia definitivo queda pendiente.
