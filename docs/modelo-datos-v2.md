@@ -127,3 +127,59 @@ No representan establecimientos reales de Orduña. Usadas exclusivamente para ve
 Las miniaturas CC0 se conservan en `dev-assets/catalog/` (commit aae1be31b84dc3f9564a44ae6bf2ebf0cea45469) y se sirven mediante URLs HTTPS de GitHub Raw fijadas a ese commit, exclusivamente para probar el catálogo Dev. Las fechas y nombres comerciales son ficticios. El alojamiento multimedia definitivo queda pendiente. No se toca Cloudinary ni Storage.
 
 En la prueba del catálogo inicial, las imágenes alojadas externamente en Wikimedia no se visualizaron, aunque los datos sí. Para un lote creado antes de la actualización, usar el mismo bloque PowerShell de carga sustituyendo `--apply` por `--repair-images`. Este modo verifica el lote original completo y cambia atómicamente **solo** `imagenUrl` de los ocho documentos con imagen, con precondición de versión. Nunca crea ni elimina documentos ni modifica fechas, precios, nombres o estados; se detiene si el lote está alterado. `--verify` admite ambos formatos de imágenes y comunica si el lote necesita reparación. La ejecución posterior es idempotente. Las pruebas simuladas cubren la reparación y su protección ante cambios concurrentes.
+
+
+## Cuentas personales — registro y sesión (bloque Android)
+
+En la pestaña Perfil, el visitante puede registrarse con nombre, correo y contraseña
+(8 caracteres como mínimo para cuentas nuevas, sin recortar ni almacenar contraseñas),
+iniciar sesión, pedir el restablecimiento de contraseña y comprobar o reenviar la
+verificación del correo. El SDK de Firebase conserva la sesión; el selector local de
+municipio permanece independiente de ella. No se crea una cuenta anónima para explorar.
+Las solicitudes de correo se localizan con el idioma de la app. El registro no importa
+usuarios históricos y nunca asigna roles; se utiliza únicamente el Firebase Dev configurado.
+
+Tras crear la identidad Auth, se solicita el correo de verificación y se crea el perfil
+privado mediante una transacción de lectura y creación en `usuarios/{uid}`, con
+`nombre`, `municipioPreferido` (municipio activo elegido al crear el perfil),
+`creadoEn` y `actualizadoEn` (ambos con serverTimestamp). Si ya existe, se conserva
+intacto. Si falla la escritura o se interrumpe el registro, el usuario puede acceder a su
+cuenta y completar el perfil ausente; no se elimina la cuenta automáticamente.
+No se duplica correo ni contraseña en Firestore. Las lecturas de perfil se hacen desde
+servidor, por UID, nunca como listado. Al cambiar de sesión se descarta el perfil anterior.
+La verificación del correo se consulta a Auth al volver a Perfil o pulsar comprobar; no
+es un rol, no se escribe un campo de verificación en Firestore y todavía no habilita
+acciones privilegiadas. La siguiente fase de guardados definirá sus requisitos de
+verificación y las reglas de servidor correspondientes.
+
+Las reglas de Firestore no cambian. Las copias automáticas de datos de Android y las
+transferencias de datos de la app se excluyen para no copiar credenciales de sesión.
+La persistencia normal de sesión en el dispositivo sigue activa.
+
+Validar en Firebase Dev: Authentication > Sign-in method > Email/Password habilitado.
+Verificar con dos cuentas de prueba controladas por el desarrollador, sin usar datos de
+usuarios reales y sin compartir contraseñas, tokens ni enlaces de acción:
+
+1. Como visitante, navegar por catálogo y abrir Perfil.
+2. Probar correo inválido, contraseña corta y confirmación distinta: no se registra.
+3. Crear una cuenta nueva; confirmar en Dev Auth el UID y en Firestore el documento
+   privado con los cuatro campos permitidos. Comprobar duplicados.
+4. Recibir el correo real de verificación, abrir su enlace y comprobar el estado
+   desde la app. Reenviar solo si es necesario (Firebase limita solicitudes).
+5. Cerrar y abrir la app: sesión conservada. Cerrar sesión y comprobar catálogo
+   público disponible; el perfil privado no debe aparecer.
+6. Iniciar sesión con contraseña correcta, probar una incorrecta y solicitar
+   recuperación de contraseña (confirmación genérica para evitar enumerar cuentas).
+   Abrir el enlace y establecer una contraseña nueva.
+7. Acceder con una segunda cuenta de prueba y comprobar que el nombre y datos de
+   la primera no aparecen. Cambiar municipio no cambia de cuenta.
+8. Probar una interrupción de red y reintentar sin crear otra cuenta.
+9. Probar modos claro y oscuro, teclado, español e inglés.
+
+Las pruebas nuevas de JVM utilizan un repositorio simulado, sin conexiones ni cuentas
+reales. La entrega de correos y la sesión real requieren la prueba anterior en Dev.
+No se habilitan aún Google Sign-In, favoritos, edición/eliminación de cuenta, roles o
+gestión comercial. Antes de publicar habrá que completar el flujo de eliminación
+coordinada de cuenta, revisar las plantillas y la política de privacidad. Revisar la
+protección contra enumeración de correos en la consola del proyecto dev si estuviera
+disponible; la app usa mensajes genéricos, pero esto no sustituye la protección de backend.

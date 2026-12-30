@@ -92,6 +92,8 @@ import com.example.pikiew.v2.domain.key
 import com.example.pikiew.v2.domain.kind
 import com.example.pikiew.v2.domain.popDetail
 import com.example.pikiew.v2.domain.pushDetail
+import com.example.pikiew.v2.ui.account.AccountRoute
+import com.example.pikiew.v2.ui.account.AccountViewModel
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -126,9 +128,11 @@ private fun CatalogKind.icon() = when (this) {
 fun CatalogRoute(
     municipality: Municipality,
     viewModel: CatalogViewModel,
+    accountViewModel: AccountViewModel,
     onChangeTown: () -> Unit
 ) {
     val raw by viewModel.state.collectAsStateWithLifecycle()
+    val account by accountViewModel.state.collectAsStateWithLifecycle()
     // Never draw data from the previous municipality, even for one frame.
     val state = raw.takeIf { it.municipalityId == municipality.id } ?: CatalogState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -247,13 +251,23 @@ fun CatalogRoute(
                     onDetail = ::openDetail,
                     onRetry = { viewModel.reload(municipality.id) }
                 )
-                Destination.SAVED -> GuestScreen(
-                    R.string.v2_saved, R.string.v2_saved_guest, Icons.Outlined.FavoriteBorder,
-                    R.string.v2_explore, { explore(CatalogKind.ALL) }, Modifier.weight(1f)
-                )
-                Destination.PROFILE -> GuestScreen(
-                    R.string.v2_profile, R.string.v2_profile_guest, Icons.Outlined.PersonOutline,
-                    R.string.v2_change_municipality, onChangeTown, Modifier.weight(1f)
+                Destination.SAVED -> {
+                    val signedIn = account.identity != null
+                    GuestScreen(
+                        R.string.v2_saved,
+                        when {
+                            !account.initialized -> R.string.v2_account_checking
+                            signedIn -> R.string.v2_saved_account_pending
+                            else -> R.string.v2_saved_guest_auth
+                        },
+                        Icons.Outlined.FavoriteBorder,
+                        if (signedIn || !account.initialized) R.string.v2_explore else R.string.v2_account_login,
+                        { if (signedIn || !account.initialized) explore(CatalogKind.ALL) else destination = Destination.PROFILE },
+                        Modifier.weight(1f)
+                    )
+                }
+                Destination.PROFILE -> AccountRoute(
+                    municipality, account, accountViewModel.controller, Modifier.weight(1f), onChangeTown
                 )
             }
         }

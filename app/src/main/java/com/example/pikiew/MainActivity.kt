@@ -6,13 +6,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.example.pikiew.v2.data.FirebaseAccountRepository
 import com.example.pikiew.v2.data.FirestoreCatalogRepository
 import com.example.pikiew.v2.data.FirestoreMunicipalityRepository
 import com.example.pikiew.v2.data.PreferencesMunicipalitySelectionStore
 import com.example.pikiew.v2.ui.MunicipalityRoute
 import com.example.pikiew.v2.ui.MunicipalityViewModel
 import com.example.pikiew.v2.ui.PikiewV2Theme
+import com.example.pikiew.v2.ui.account.AccountViewModel
 import com.example.pikiew.v2.ui.catalog.CatalogViewModel
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
@@ -29,6 +32,9 @@ class MainActivity : ComponentActivity() {
                         FirestoreMunicipalityRepository(firestore),
                         PreferencesMunicipalitySelectionStore(applicationContext)
                     ) as T
+                    AccountViewModel::class.java -> AccountViewModel(
+                        FirebaseAccountRepository(FirebaseAuth.getInstance(), firestore)
+                    ) as T
                     CatalogViewModel::class.java -> CatalogViewModel(FirestoreCatalogRepository(firestore)) as T
                     else -> error("Unsupported ViewModel")
                 }
@@ -36,9 +42,10 @@ class MainActivity : ComponentActivity() {
         }
         val viewModel = ViewModelProvider(this, factory)[MunicipalityViewModel::class.java]
         val catalogViewModel = ViewModelProvider(this, factory)[CatalogViewModel::class.java]
+        val accountViewModel = ViewModelProvider(this, factory)[AccountViewModel::class.java]
         setContent {
             PikiewV2Theme {
-                MunicipalityRoute(viewModel, catalogViewModel)
+                MunicipalityRoute(viewModel, catalogViewModel, accountViewModel)
             }
         }
     }
