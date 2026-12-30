@@ -67,8 +67,11 @@ service cloud.firestore {
       allow list: if resource.data.activo == true && boundedList();
 
       match /comercios/{c} {
-        allow get: if published(m);
+        allow get: if published(m) ||
+          (resource.data.estado == 'borrador' && canManageDraft(m, c));
         allow list: if published(m) && boundedList();
+        allow update: if resource.data.estado == 'borrador' &&
+          canManageDraft(m, c) && validDraftEdit();
       }
       match /ofertas/{o} {
         allow get: if published(m);
@@ -138,8 +141,50 @@ service cloud.firestore {
       // No client listing, edits, decisions, or deletions.
     }
 
-    // Memberships, editorial writes, institutional roles, moderation,
-    // legacy data and any undefined path remain closed to client SDKs.
+    // Memberships are administrative grants, never self-assigned roles.
+    function ownMembership(id, data) {
+      return data.uid == request.auth.uid && safeId(data.municipioId) &&
+        id == data.uid + ':' + data.municipioId &&
+        safeId(data.comercioId) && data.solicitudId == id;
+    }
+    match /comercioMiembros/{id} {
+      allow get: if ownApplicationId(id) &&
+        (!exists(/databases/$(database)/documents/comercioMiembros/$(id)) ||
+          ownMembership(id, resource.data));
+      // No client listing, create, update or delete.
+    }
+    function membershipAndApproval(m, c) {
+      let id = request.auth.uid + ':' + m;
+      let member = get(/databases/$(database)/documents/comercioMiembros/$(id)).data;
+      let application = get(/databases/$(database)/documents/solicitudesComerciales/$(id)).data;
+      return ownMembership(id, member) && member.municipioId == m &&
+        member.comercioId == c && member.permiso == 'propietario' &&
+        member.estado == 'aprobado' &&
+        application.uid == request.auth.uid && application.municipioId == m &&
+        application.comercioId == c && application.estado == 'aprobado';
+    }
+    function canManageDraft(m, c) {
+      return request.auth != null && verifiedOwner(request.auth.uid) &&
+        safeId(request.auth.uid) && safeId(m) && safeId(c) &&
+        activeMunicipality(m) &&
+        exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) &&
+        membershipAndApproval(m, c);
+    }
+    function validDraftEdit() {
+      let data = request.resource.data;
+      // Verification identity, publication state, images and all other fields are immutable.
+      return data.diff(resource.data).affectedKeys()
+          .hasOnly(['descripcion', 'horario', 'telefonoPublico', 'actualizadoEn']) &&
+        data.descripcion is string && data.descripcion.size() <= 600 &&
+        data.horario is string && data.horario.size() <= 300 &&
+        data.telefonoPublico is string && data.telefonoPublico.size() <= 24 &&
+        (data.telefonoPublico == '' ||
+          (data.telefonoPublico.matches('^[+]?([ ()-]*[0-9]){6,15}[ ()-]*$'))) &&
+        data.actualizadoEn == request.time;
+    }
+
+    // Publication, offers, institutional roles, moderation, legacy data
+    // and any undefined path remain closed to client writes.
     match /{document=**} {
       allow read, write: if false;
     }

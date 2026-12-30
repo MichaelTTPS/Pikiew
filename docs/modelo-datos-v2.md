@@ -312,3 +312,52 @@ Si una API devuelve 403, se comunica la etapa y un código de error estructurado
 cuando esté disponible, sin imprimir el token, UID, correo ni cuerpo de error.
 No aumentar permisos ni cambiar reglas en respuesta a un error genérico; identificar
 el permiso o la configuración que falta y utilizar únicamente el proyecto Dev.
+
+
+## Panel de gestión comercial — borrador privado (fase 1)
+
+Tras la aprobación, Perfil > Mi comercio abre el panel del propietario. La
+solicitud aprobada no es suficiente por sí sola: el cliente lee la membresía
+determinista `comercioMiembros/{uid}:{municipioId}` con Source.SERVER y comprueba
+el UID, municipio, comercio, permiso propietario, estado aprobado y solicitudId.
+Reglas vuelven a verificar ambos documentos, perfil existente, municipio activo,
+correo verificado y estado borrador de la ficha. Las membresías se leen solo por
+su ID privado y su propietario; no permiten listados ni escrituras de clientes.
+La revocación de la membresía, desactivación del municipio o inconsistencia de
+la solicitud bloquea lectura del borrador y edición. El catálogo público
+conserva su consulta con estado publicado, no se abren listados de borradores.
+
+La ficha existente creada por el revisor es compatible sin migración. El panel
+muestra el nombre, categoría y dirección verificados y permite editar únicamente
+`descripcion` (máx. 600 caracteres), `horario` (texto, máx. 300),
+`telefonoPublico` (opcional, 6–15 dígitos con formato básico y hasta 24 caracteres)
+y `actualizadoEn` (timestamp del servidor). El teléfono y los textos se preparan
+para una ficha pública, pero no se publican en esta fase; se advierte que no se
+introduzcan datos personales. No copiar el correo privado de Auth. La ficha
+sigue en borrador; ni nombre, categoría, dirección, imagen, estado, permisos ni
+fecha de creación pueden editarse desde el cliente. No se crean fichas mediante
+el SDK. No se permite borrar comercios, publicar ofertas o gestionar otros roles.
+
+Guardado transaccional con lectura de solicitud, membresía y ficha: comparación
+del snapshot esperado incluido el timestamp de actualización para no sobrescribir
+ediciones realizadas después de cargar. Tras guardar se vuelve a leer del servidor;
+no se muestra éxito por una escritura local pendiente. El editor identifica
+una respuesta de guardado no confirmada y exige actualizar antes de reintentar.
+La revisión/publicación editorial, modificaciones de identidad comercial, imágenes,
+contactos ampliados, ofertas, estadísticas y gestión de fichas ya publicadas
+se implementarán en fases separadas. No se inventan métricas ni estados funcionales.
+
+Pruebas: las 22 pruebas de reglas locales incluyen propietario, invitado,
+otro usuario, correo sin verificar, edición limitada, aislamiento de municipio,
+revocación, aprobación incoherente y denegación de publicación. Ejecutar:
+`firebase.cmd emulators:exec --only firestore --project demo-pikiew-rules "npm.cmd --prefix firebase-tests test"`.
+Si pasan, ejecutar `.\gradlew.bat :app:validateDebugFirebaseConfig :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`.
+Solo si todo pasa, desplegar a `pikiew-dev-michaelttps` las reglas. En Dev,
+abrir la cuenta de prueba ya aprobada, editar descripción y horario con datos
+ficticios, verificar el mensaje de guardado, refrescar y volver a entrar.
+Dejar el teléfono vacío en la prueba. Confirmar que no aparece en Inicio o Explorar
+y que otra cuenta no tiene acceso. Si existen dos dispositivos de la misma cuenta,
+editar desde uno después de abrir la edición en otro y confirmar que no se
+sobrescriben los cambios concurrentes. No modificar la membresía real desde consola
+para estas pruebas: los escenarios de revocación usan únicamente datos sintéticos
+del emulador.

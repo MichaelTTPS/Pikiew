@@ -283,13 +283,97 @@ test("solicitudes: decisiones administrativas privadas y borrador sin publicaci�
   await env.withSecurityRulesDisabled(async context=>{
     const db=context.firestore();
     await updateDoc(doc(db,path),{estado:"aprobado",comercioId:"nuevo-demo",actualizadoEn:serverTimestamp()});
-    await setDoc(doc(db,"municipios/orduna/comercios/nuevo-demo"),{nombre:"DEMO",estado:"borrador"});
-    await setDoc(doc(db,"comercioMiembros/vecino-b:orduna"),{uid:"vecino-b",estado:"aprobado",comercioId:"nuevo-demo"});
+    await setDoc(doc(db,"municipios/orduna/comercios/nuevo-demo"),{nombre:"DEMO Comercio",categoriaId:"otros",direccion:"Dirección ficticia",descripcion:"",estado:"borrador",creadoEn:serverTimestamp(),actualizadoEn:serverTimestamp()});
+    await setDoc(doc(db,"comercioMiembros/vecino-b:orduna"),{uid:"vecino-b",municipioId:"orduna",estado:"aprobado",permiso:"propietario",comercioId:"nuevo-demo",solicitudId:"vecino-b:orduna"});
   });
   assert.equal((await assertSucceeds(get(bob,path))).data().estado,"aprobado");
   await assertFails(get(alice,path));
-  await assertFails(get(bob,"comercioMiembros/vecino-b:orduna"));
+  await assertSucceeds(get(bob,"comercioMiembros/vecino-b:orduna"));
   await assertFails(get(guest,"municipios/orduna/comercios/nuevo-demo"));
   await assertFails(updateDoc(doc(bob,"municipios/orduna/comercios/nuevo-demo"),{estado:"publicado"}));
   await assertFails(setDoc(doc(bob,"ayuntamientoMiembros/vecino-b:orduna"),{uid:"vecino-b",estado:"aprobado"}));
+});
+
+const managedShopPath = "municipios/orduna/comercios/nuevo-demo";
+const managedMemberPath = "comercioMiembros/vecino-b:orduna";
+const managedApplicationPath = "solicitudesComerciales/vecino-b:orduna";
+const draftEdit = (extra={}) => ({
+  descripcion:"Descripción DEMO", horario:"Lunes 9:00–18:00",
+  telefonoPublico:"", actualizadoEn:serverTimestamp(), ...extra
+});
+test("panel: acceso directo de propietario verificado, no acceso privado de otros ni listados de membresías", async () => {
+  const snapshot = await assertSucceeds(get(bob,managedShopPath));
+  assert.equal(snapshot.data().estado,"borrador");
+  await assertFails(get(guest,managedShopPath));
+  await assertFails(get(alice,managedShopPath));
+  await assertFails(get(alice,managedMemberPath));
+  await assertFails(get(guest,managedMemberPath));
+  const unverified=env.authenticatedContext("vecino-b",{email_verified:false}).firestore();
+  await assertFails(get(unverified,managedMemberPath));
+  await assertFails(get(unverified,managedShopPath));
+  await assertFails(list(bob,"comercioMiembros",where("uid","==","vecino-b"),limit(10)));
+  await assertFails(list(bob,"municipios/orduna/comercios",where("estado","==","borrador"),limit(10)));
+  const publicShops=await assertSucceeds(list(bob,"municipios/orduna/comercios",where("estado","==","publicado"),limit(50)));
+  assert.ok(!publicShops.docs.some(d=>d.id==="nuevo-demo"));
+});
+test("panel: edición de campos permitidos en borrador y conservación de identidad y timestamps", async () => {
+  const ref = doc(bob,managedShopPath);
+  const old = (await assertSucceeds(getDocFromServer(ref))).data();
+  await assertSucceeds(updateDoc(ref,draftEdit()));
+  const saved = (await assertSucceeds(getDocFromServer(ref))).data();
+  assert.equal(saved.descripcion,"Descripción DEMO");
+  assert.equal(saved.horario,"Lunes 9:00–18:00");
+  assert.equal(saved.telefonoPublico,"");
+  assert.equal(saved.nombre,old.nombre);
+  assert.equal(saved.categoriaId,old.categoriaId);
+  assert.equal(saved.direccion,old.direccion);
+  assert.equal(saved.estado,"borrador");
+  assert.ok(saved.creadoEn.isEqual(old.creadoEn));
+  await assertSucceeds(updateDoc(ref,draftEdit({telefonoPublico:"+34 000 000 000"})));
+  await assertSucceeds(updateDoc(ref,draftEdit({telefonoPublico:""})));
+  await assertFails(get(guest,managedShopPath));
+});
+test("panel: bloquea publicación, cambio de identidad, campos nuevos, eliminación y escalada", async () => {
+  const ref = doc(bob,managedShopPath);
+  for (const bad of [
+    {estado:"publicado"},{nombre:"Otro"},{categoriaId:"moda"},{direccion:"Otra dirección"},
+    {imagenUrl:"https://example.test/imagen"},{rol:"admin"},{contactoEmail:"demo@example.test"},
+    {creadoEn:serverTimestamp()},{actualizadoEn:Timestamp.fromMillis(1)},
+    {descripcion:"a".repeat(601)},{horario:"a".repeat(301)},{telefonoPublico:"persona@example.test"},
+    {telefonoPublico:"+------0"},{telefonoPublico:"1234567890123456"},{telefonoPublico:10}
+  ]) await assertFails(updateDoc(ref,draftEdit(bad)));
+  await assertFails(updateDoc(doc(alice,managedShopPath),draftEdit()));
+  await assertFails(updateDoc(doc(guest,managedShopPath),draftEdit()));
+  await assertFails(updateDoc(doc(bob,"municipios/orduna/comercios/borrador-demo"),draftEdit()));
+  await assertFails(updateDoc(doc(bob,"municipios/orduna/comercios/panaderia-demo"),draftEdit()));
+  await assertFails(updateDoc(doc(bob,"municipios/otro-piloto/comercios/tienda-demo"),draftEdit()));
+  await assertFails(deleteDoc(ref));
+  await assertFails(setDoc(doc(bob,"municipios/orduna/comercios/autoalta"),{nombre:"No autorizado",estado:"borrador"}));
+  await assertFails(updateDoc(doc(bob,managedMemberPath),{permiso:"administrador"}));
+  await assertFails(deleteDoc(doc(bob,managedMemberPath)));
+  await assertFails(setDoc(doc(alice,"comercioMiembros/vecino-a:orduna"),{uid:"vecino-a",municipioId:"orduna",comercioId:"nuevo-demo",permiso:"propietario",estado:"aprobado",solicitudId:"vecino-a:orduna"}));
+  await assertFails(setDoc(doc(bob,"municipios/orduna/ofertas/autoalta"),{estado:"publicado",comercioId:"nuevo-demo"}));
+});
+test("panel: revocación o aprobación inconsistente impide acceso y edición", async () => {
+  const adminUpdate=async(path,data)=>env.withSecurityRulesDisabled(async context=>updateDoc(doc(context.firestore(),path),data));
+  const ref=doc(bob,managedShopPath);
+  const denied=async()=>{
+    await assertFails(get(bob,managedShopPath));
+    await assertFails(updateDoc(ref,draftEdit()));
+  };
+  await adminUpdate(managedMemberPath,{estado:"revocado"});
+  await denied();
+  await adminUpdate(managedMemberPath,{estado:"aprobado",permiso:"editor"});
+  await denied();
+  await adminUpdate(managedMemberPath,{permiso:"propietario",comercioId:"borrador-demo"});
+  await denied();
+  await assertFails(get(bob,"municipios/orduna/comercios/borrador-demo"));
+  await adminUpdate(managedMemberPath,{comercioId:"nuevo-demo"});
+  await adminUpdate(managedApplicationPath,{estado:"pendiente"});
+  await denied();
+  await adminUpdate(managedApplicationPath,{estado:"aprobado"});
+  await adminUpdate("municipios/orduna",{activo:false});
+  await denied();
+  await adminUpdate("municipios/orduna",{activo:true});
+  await assertSucceeds(get(bob,managedShopPath));
 });

@@ -92,6 +92,10 @@ private fun BusinessContent(
             loading = LoadState.ERROR
         }
     }
+    if (loading == LoadState.STATUS && application?.status == BusinessStatus.APPROVED) {
+        BusinessDashboardRoute(town, identity, repository, modifier, onBack)
+        return
+    }
     BackHandler(enabled = true) { if (!submitting) onBack() }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -220,7 +224,7 @@ private fun BusinessStatusCard(application: BusinessApplication) {
     }
 }
 
-private fun categoryLabel(category: BusinessCategory): Int = when (category) {
+internal fun categoryLabel(category: BusinessCategory): Int = when (category) {
     BusinessCategory.FOOD -> R.string.v2_business_food
     BusinessCategory.HOSPITALITY -> R.string.v2_business_hospitality
     BusinessCategory.FASHION -> R.string.v2_business_fashion
@@ -231,7 +235,7 @@ private fun categoryLabel(category: BusinessCategory): Int = when (category) {
 }
 
 @Composable
-private fun BusinessPanel(content: @Composable () -> Unit) {
+internal fun BusinessPanel(content: @Composable () -> Unit) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }

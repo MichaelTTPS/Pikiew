@@ -16,7 +16,8 @@ data class BusinessDraft(
 
 data class BusinessApplication(
     val name: String, val category: BusinessCategory, val address: String,
-    val status: BusinessStatus
+    val status: BusinessStatus,
+    val commerceId: String? = null
 )
 
 internal fun businessApplicationId(uid: String, town: String): String {
@@ -39,10 +40,13 @@ internal fun decodeBusinessApplication(
         else -> return null
     }
     if (status == BusinessStatus.APPROVED && !safeCatalogId(fields["comercioId"] as? String ?: "")) return null
-    return BusinessApplication(name, category, address, status)
+    return BusinessApplication(name, category, address, status,
+        if (status == BusinessStatus.APPROVED) fields["comercioId"] as String else null)
 }
 
 interface BusinessApplicationRepository {
     suspend fun read(identity: AccountIdentity, town: String): BusinessApplication?
     suspend fun submit(identity: AccountIdentity, town: String, draft: BusinessDraft): BusinessApplication
+    suspend fun readManagedBusiness(identity: AccountIdentity, town: String): ManagedBusiness
+    suspend fun saveManagedBusiness(identity: AccountIdentity, town: String, expected: ManagedBusiness, draft: BusinessListingDraft): ManagedBusiness
 }
