@@ -46,4 +46,23 @@
     <string name="v2_close">Cerrar</string>
     <string name="v2_saved_guest">Podrás guardar tus comercios, ofertas y planes cuando esté disponible la cuenta. Mientras tanto, puedes explorar sin registrarte.</string>
     <string name="v2_profile_guest">Estás explorando como visitante. Tu municipio se guarda en este dispositivo; la cuenta personal se habilitará más adelante.</string>
+    <string name="v2_detail_back">Volver</string>
+    <string name="v2_detail_title">Detalle</string>
+    <string name="v2_detail_shop">Comercio</string>
+    <string name="v2_detail_offer">Oferta</string>
+    <string name="v2_detail_event">Plan</string>
+    <string name="v2_detail_address">Dirección</string>
+    <string name="v2_detail_description">Descripción</string>
+    <string name="v2_detail_shop_offers">Ofertas vigentes de este comercio</string>
+    <string name="v2_detail_empty_shop_offers">Este comercio no tiene ofertas vigentes.</string>
+    <string name="v2_detail_valid_from">Válida desde</string>
+    <string name="v2_detail_valid_until">Válida hasta</string>
+    <string name="v2_detail_conditions">Condiciones</string>
+    <string name="v2_detail_offered_by">Ofrecida por</string>
+    <string name="v2_detail_view_shop">Ver comercio</string>
+    <string name="v2_detail_event_start">Inicio</string>
+    <string name="v2_detail_event_end">Fin</string>
+    <string name="v2_detail_place">Lugar</string>
+    <string name="v2_detail_organizer">Organiza</string>
+    <string name="v2_detail_unavailable">Este contenido ya no está disponible en el catálogo.</string>
 </resources>

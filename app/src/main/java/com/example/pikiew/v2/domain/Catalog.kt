@@ -53,6 +53,24 @@ data class LocalEvent(
 
 enum class CatalogKind { ALL, SHOPS, OFFERS, EVENTS }
 
+internal fun CatalogEntry.kind() = when (this) {
+    is Shop -> CatalogKind.SHOPS
+    is Offer -> CatalogKind.OFFERS
+    is LocalEvent -> CatalogKind.EVENTS
+}
+
+// Document IDs are scoped to a collection; a shop and an offer can share an ID.
+internal fun CatalogEntry.key(): String = kind().name + ":" + id
+
+// Store only typed keys, never snapshots of entries. Reopening an existing
+// detail returns to it instead of creating a loop between a shop and its offer.
+internal fun pushDetail(stack: List<String>, key: String): ArrayList<String> {
+    val existing = stack.indexOf(key)
+    return ArrayList(if (existing >= 0) stack.take(existing + 1) else stack + key)
+}
+
+internal fun popDetail(stack: List<String>): ArrayList<String> = ArrayList(stack.dropLast(1))
+
 data class PublicCatalog(
     val shops: List<Shop>,
     val offers: List<Offer>,
@@ -71,7 +89,15 @@ data class PublicCatalog(
         )
     }
 
-    fun shopName(id: String): String? = shops.firstOrNull { it.id == id }?.title
+    fun shop(id: String): Shop? = shops.firstOrNull { it.id == id }
+
+    fun shopName(id: String): String? = shop(id)?.title
+
+    // Resolve navigation against the current visibleAt() result, not a saved object.
+    fun detail(key: String): CatalogEntry? = matching(CatalogKind.ALL, "").firstOrNull { it.key() == key }
+
+    fun offersForShop(id: String): List<Offer> =
+        if (shop(id) == null) emptyList() else offers.filter { it.shopId == id }
 
     fun matching(kind: CatalogKind, query: String): List<CatalogEntry> {
         val candidates: List<CatalogEntry> = when (kind) {

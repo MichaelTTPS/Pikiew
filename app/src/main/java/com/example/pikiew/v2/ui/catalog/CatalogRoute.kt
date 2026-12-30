@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,10 @@ import com.example.pikiew.v2.domain.Municipality
 import com.example.pikiew.v2.domain.Offer
 import com.example.pikiew.v2.domain.PublicCatalog
 import com.example.pikiew.v2.domain.Shop
+import com.example.pikiew.v2.domain.key
+import com.example.pikiew.v2.domain.kind
+import com.example.pikiew.v2.domain.popDetail
+import com.example.pikiew.v2.domain.pushDetail
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -115,12 +121,6 @@ private fun CatalogKind.icon() = when (this) {
     CatalogKind.OFFERS -> Icons.Outlined.LocalOffer
     CatalogKind.EVENTS -> Icons.Outlined.Event
 }
-private fun CatalogEntry.kind() = when (this) {
-    is Shop -> CatalogKind.SHOPS
-    is Offer -> CatalogKind.OFFERS
-    is LocalEvent -> CatalogKind.EVENTS
-}
-private fun CatalogEntry.key() = kind().name + ":" + id
 
 @Composable
 fun CatalogRoute(
@@ -156,7 +156,21 @@ fun CatalogRoute(
     var kind by rememberSaveable(municipality.id) { mutableStateOf(CatalogKind.ALL) }
     var query by rememberSaveable(municipality.id) { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
-    var detailKey by rememberSaveable(municipality.id) { mutableStateOf<String?>(null) }
+    var detailStack by rememberSaveable(municipality.id) { mutableStateOf(arrayListOf<String>()) }
+    val homeListState = rememberSaveable(municipality.id, saver = LazyListState.Saver) { LazyListState() }
+    val exploreListState = rememberSaveable(municipality.id, kind, query, saver = LazyListState.Saver) { LazyListState() }
+    val focusManager = LocalFocusManager.current
+
+    fun openDetail(entry: CatalogEntry) {
+        focusSearch = false
+        focusManager.clearFocus()
+        detailStack = pushDetail(detailStack, entry.key())
+    }
+
+    fun goBack() {
+        if (detailStack.isNotEmpty()) detailStack = popDetail(detailStack)
+        else destination = Destination.HOME
+    }
 
     fun explore(filter: CatalogKind, focus: Boolean = false) {
         query = ""
@@ -165,8 +179,24 @@ fun CatalogRoute(
         destination = Destination.EXPLORE
     }
 
-    BackHandler(enabled = destination != Destination.HOME) {
-        destination = Destination.HOME
+    BackHandler(enabled = detailStack.isNotEmpty() || destination != Destination.HOME) {
+        goBack()
+    }
+
+    val detailKey = detailStack.lastOrNull()
+    if (detailKey != null) {
+        key(detailKey) {
+            CatalogDetailScreen(
+                town = municipality,
+                state = state,
+                catalog = catalog,
+                entry = catalog?.detail(detailKey),
+                onBack = ::goBack,
+                onOpenEntry = ::openDetail,
+                onRetry = { viewModel.reload(municipality.id) }
+            )
+        }
+        return
     }
 
     Scaffold(
@@ -201,20 +231,20 @@ fun CatalogRoute(
             )
             when (destination) {
                 Destination.HOME -> HomeScreen(
-                    municipality, state, catalog, Modifier.weight(1f),
+                    municipality, state, catalog, homeListState, Modifier.weight(1f),
                     onSearch = { explore(CatalogKind.ALL, focus = true) },
                     onCategory = { explore(it) },
-                    onDetail = { detailKey = it.key() },
+                    onDetail = ::openDetail,
                     onRetry = { viewModel.reload(municipality.id) }
                 )
                 Destination.EXPLORE -> ExploreScreen(
                     municipality, state, catalog, kind, query, focusSearch,
-                    Modifier.weight(1f),
+                    exploreListState, Modifier.weight(1f),
                     onQuery = { query = it },
                     onKind = { kind = it },
                     onFocusConsumed = { focusSearch = false },
                     onClear = { query = ""; kind = CatalogKind.ALL },
-                    onDetail = { detailKey = it.key() },
+                    onDetail = ::openDetail,
                     onRetry = { viewModel.reload(municipality.id) }
                 )
                 Destination.SAVED -> GuestScreen(
@@ -229,12 +259,6 @@ fun CatalogRoute(
         }
     }
 
-    catalog?.let { available ->
-        val detail = available.matching(CatalogKind.ALL, "").firstOrNull { it.key() == detailKey }
-        if (detail != null) {
-            EntryDialog(detail, available, municipality, onDismiss = { detailKey = null })
-        }
-    }
 }
 
 @Composable
@@ -291,6 +315,7 @@ private fun HomeScreen(
     town: Municipality,
     state: CatalogState,
     catalog: PublicCatalog?,
+    listState: LazyListState,
     modifier: Modifier,
     onSearch: () -> Unit,
     onCategory: (CatalogKind) -> Unit,
@@ -298,6 +323,7 @@ private fun HomeScreen(
     onRetry: () -> Unit
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -473,7 +499,7 @@ private fun OfferTile(
 }
 
 @Composable
-private fun EntryImage(entry: CatalogEntry, modifier: Modifier) {
+internal fun EntryImage(entry: CatalogEntry, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         Icon(entry.kind().icon(), contentDescription = null, tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(32.dp))
@@ -485,7 +511,7 @@ private fun EntryImage(entry: CatalogEntry, modifier: Modifier) {
 }
 
 @Composable
-private fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Municipality, onClick: () -> Unit) {
+internal fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Municipality, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -526,7 +552,7 @@ private fun CatalogRow(entry: CatalogEntry, catalog: PublicCatalog, town: Munici
 @Composable
 private fun ExploreScreen(
     town: Municipality, state: CatalogState, catalog: PublicCatalog?,
-    kind: CatalogKind, query: String, focusSearch: Boolean, modifier: Modifier,
+    kind: CatalogKind, query: String, focusSearch: Boolean, listState: LazyListState, modifier: Modifier,
     onQuery: (String) -> Unit, onKind: (CatalogKind) -> Unit, onFocusConsumed: () -> Unit,
     onClear: () -> Unit, onDetail: (CatalogEntry) -> Unit, onRetry: () -> Unit
 ) {
@@ -566,6 +592,7 @@ private fun ExploreScreen(
                 if (query.isNotBlank() || kind != CatalogKind.ALL)
                     TextButton(onClick = onClear) { Text(stringResource(R.string.v2_clear_filters)) }
             } else LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -579,7 +606,7 @@ private fun ExploreScreen(
 }
 
 @Composable
-private fun EmptyCard(message: Int, icon: ImageVector) {
+internal fun EmptyCard(message: Int, icon: ImageVector) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -598,7 +625,7 @@ private fun EmptyCard(message: Int, icon: ImageVector) {
 }
 
 @Composable
-private fun CatalogSkeleton() {
+internal fun CatalogSkeleton() {
     val loading = stringResource(R.string.v2_catalog_loading)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
@@ -613,7 +640,7 @@ private fun CatalogSkeleton() {
 }
 
 @Composable
-private fun CatalogError(onRetry: () -> Unit) {
+internal fun CatalogError(onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -638,37 +665,7 @@ private fun GuestScreen(title: Int, hint: Int, icon: ImageVector, action: Int, o
 }
 
 @Composable
-private fun EntryDialog(entry: CatalogEntry, catalog: PublicCatalog, town: Municipality, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(entry.title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (entry.imageUrl != null) EntryImage(entry, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)))
-                when (entry) {
-                    is Offer -> {
-                        Text(offerPrice(entry), color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(catalog.shopName(entry.shopId).orEmpty())
-                        Text(stringResource(R.string.v2_offer_until, shortDate(entry.endsAt, town)))
-                        if (entry.conditions.isNotBlank()) Text(entry.conditions)
-                    }
-                    is LocalEvent -> {
-                        Text(shortDate(entry.startsAt, town), color = MaterialTheme.colorScheme.primary)
-                        Text(entry.place)
-                        if (entry.organizer.isNotBlank()) Text(entry.organizer)
-                    }
-                    is Shop -> if (entry.address.isNotBlank()) Text(entry.address)
-                }
-                if (entry.description.isNotBlank()) Text(entry.description)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.v2_close)) } }
-    )
-}
-
-@Composable
-private fun offerPrice(offer: Offer): String {
+internal fun offerPrice(offer: Offer): String {
     val locale = LocalConfiguration.current.locales[0]
     val price = offer.priceCents
     return if (price != null) {
@@ -681,7 +678,7 @@ private fun offerPrice(offer: Offer): String {
 }
 
 @Composable
-private fun shortDate(date: Instant, town: Municipality): String {
+internal fun shortDate(date: Instant, town: Municipality): String {
     val locale = LocalConfiguration.current.locales[0]
     return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withLocale(locale).withZone(ZoneId.of(town.timeZone)).format(date)

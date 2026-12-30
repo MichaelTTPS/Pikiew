@@ -81,4 +81,46 @@ class CatalogTest {
         assertNull(httpsImage("file:///data/example.jpg"))
         assertNull(httpsImage(null))
     }
+    @Test
+    fun detailKeysDistinguishCollectionsAndResolveOnlyVisibleEntries() {
+        val sameIdOffer = offer.copy(id = shop.id)
+        val sameIdEvent = event.copy(id = shop.id)
+        val catalog = PublicCatalog(listOf(shop), listOf(sameIdOffer), listOf(sameIdEvent))
+        val visible = catalog.visibleAt(now)
+        assertEquals(shop, visible.detail(shop.key()))
+        assertEquals(sameIdOffer, visible.detail(sameIdOffer.key()))
+        assertEquals(sameIdEvent, visible.detail(sameIdEvent.key()))
+        assertNull(visible.detail("ALL:" + shop.id))
+        assertNull(visible.detail("SHOPS:missing"))
+        assertNull(catalog.visibleAt(after).detail(sameIdOffer.key()))
+        assertNull(catalog.visibleAt(after.plusSeconds(1)).detail(sameIdEvent.key()))
+        assertNull(catalog.copy(shops = emptyList()).visibleAt(now).detail(sameIdOffer.key()))
+    }
+
+    @Test
+    fun shopOffersUseOnlyTheCurrentCatalogAndExactShopId() {
+        val otherShop = shop.copy(id = "shop-b")
+        val unrelated = offer.copy(id = "unrelated", shopId = otherShop.id)
+        val expired = offer.copy(id = "expired", endsAt = now)
+        val future = offer.copy(id = "future", startsAt = after, endsAt = after.plusSeconds(3600))
+        val visible = PublicCatalog(
+            listOf(shop, otherShop), listOf(unrelated, expired, offer, future), emptyList()
+        ).visibleAt(now)
+        assertEquals(listOf(offer), visible.offersForShop(shop.id))
+        assertEquals(listOf(unrelated), visible.offersForShop(otherShop.id))
+        assertEquals(emptyList<Offer>(), visible.offersForShop("unknown"))
+        assertEquals(shop, visible.shop(offer.shopId))
+    }
+
+    @Test
+    fun detailNavigationReturnsToPreviousEntryAndAvoidsCycles() {
+        val start = pushDetail(emptyList(), offer.key())
+        val linkedShop = pushDetail(start, shop.key())
+        assertEquals(listOf(offer.key(), shop.key()), linkedShop)
+        assertEquals(start, popDetail(linkedShop))
+        assertEquals(start, pushDetail(linkedShop, offer.key()))
+        assertEquals(linkedShop, pushDetail(linkedShop, shop.key()))
+        assertEquals(emptyList<String>(), popDetail(start))
+        assertEquals(listOf(offer.key()), start)
+    }
 }

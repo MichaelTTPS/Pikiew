@@ -46,4 +46,23 @@
     <string name="v2_close">Close</string>
     <string name="v2_saved_guest">You will be able to save shops, offers and plans when accounts are available. For now, explore without signing in.</string>
     <string name="v2_profile_guest">You are exploring as a guest. Your town is saved on this device; personal accounts will be available later.</string>
+    <string name="v2_detail_back">Back</string>
+    <string name="v2_detail_title">Details</string>
+    <string name="v2_detail_shop">Shop</string>
+    <string name="v2_detail_offer">Offer</string>
+    <string name="v2_detail_event">Plan</string>
+    <string name="v2_detail_address">Address</string>
+    <string name="v2_detail_description">Description</string>
+    <string name="v2_detail_shop_offers">Current offers from this shop</string>
+    <string name="v2_detail_empty_shop_offers">This shop has no current offers.</string>
+    <string name="v2_detail_valid_from">Valid from</string>
+    <string name="v2_detail_valid_until">Valid until</string>
+    <string name="v2_detail_conditions">Conditions</string>
+    <string name="v2_detail_offered_by">Offered by</string>
+    <string name="v2_detail_view_shop">View shop</string>
+    <string name="v2_detail_event_start">Starts</string>
+    <string name="v2_detail_event_end">Ends</string>
+    <string name="v2_detail_place">Location</string>
+    <string name="v2_detail_organizer">Organizer</string>
+    <string name="v2_detail_unavailable">This content is no longer available in the catalog.</string>
 </resources>
