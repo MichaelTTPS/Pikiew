@@ -105,8 +105,47 @@ service cloud.firestore {
       }
     }
 
-    // Commercial applications, memberships, editorial writes, institutional roles,
-    // moderation, legacy data and any undefined path remain closed to client SDKs.
+    // Applicant-only direct reads, including a missing deterministic document.
+    function ownApplicationId(id) {
+      return request.auth != null && verifiedOwner(request.auth.uid) &&
+        safeId(request.auth.uid) &&
+        id.matches('^' + request.auth.uid + ':[A-Za-z0-9_-]{1,128}
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+);
+    }
+    function validApplication(id, data) {
+      return data.keys().hasAll(['uid', 'municipioId', 'nombre', 'categoriaId', 'direccion',
+          'contactoEmail', 'declaracionTitular', 'estado', 'creadoEn', 'actualizadoEn']) &&
+        data.keys().hasOnly(['uid', 'municipioId', 'nombre', 'categoriaId', 'direccion',
+          'contactoEmail', 'declaracionTitular', 'estado', 'creadoEn', 'actualizadoEn']) &&
+        verifiedOwner(data.uid) && safeId(data.uid) && safeId(data.municipioId) &&
+        id == data.uid + ':' + data.municipioId &&
+        exists(/databases/$(database)/documents/usuarios/$(data.uid)) &&
+        activeMunicipality(data.municipioId) &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 100 &&
+        data.direccion is string && data.direccion.size() >= 5 && data.direccion.size() <= 200 &&
+        data.categoriaId in ['alimentacion', 'hosteleria', 'moda', 'salud_belleza', 'servicios', 'cultura', 'otros'] &&
+        data.contactoEmail is string && data.contactoEmail.size() <= 254 &&
+        data.contactoEmail == request.auth.token.email &&
+        data.declaracionTitular == true && data.estado == 'pendiente' &&
+        data.creadoEn == request.time && data.actualizadoEn == request.time;
+    }
+    match /solicitudesComerciales/{id} {
+      allow get: if ownApplicationId(id) &&
+        (!exists(/databases/$(database)/documents/solicitudesComerciales/$(id)) ||
+          (resource.data.uid == request.auth.uid &&
+            safeId(resource.data.municipioId) &&
+            id == resource.data.uid + ':' + resource.data.municipioId));
+      allow create: if ownApplicationId(id) && validApplication(id, request.resource.data);
+      // No client listing, edits, decisions, or deletions.
+    }
+
+    // Memberships, editorial writes, institutional roles, moderation,
+    // legacy data and any undefined path remain closed to client SDKs.
     match /{document=**} {
       allow read, write: if false;
     }

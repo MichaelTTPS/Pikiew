@@ -49,6 +49,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.pikiew.R
 import com.example.pikiew.v2.domain.AccountIdentity
+import com.example.pikiew.v2.domain.BusinessApplicationRepository
 import com.example.pikiew.v2.domain.AccountInput
 import com.example.pikiew.v2.domain.Municipality
 
@@ -59,6 +60,7 @@ internal fun AccountRoute(
     town: Municipality,
     state: AccountState,
     controller: AccountController,
+    businessRepository: BusinessApplicationRepository,
     modifier: Modifier,
     onChangeTown: () -> Unit
 ) {
@@ -71,6 +73,13 @@ internal fun AccountRoute(
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
+    }
+    val identity = state.identity
+    val canApply = identity?.emailVerified == true && state.profileStatus == ProfileStatus.READY
+    var businessOpen by remember(town.id, identity?.uid) { mutableStateOf(false) }
+    if (businessOpen && canApply && identity != null) {
+        BusinessRoute(town, identity, businessRepository, modifier) { businessOpen = false }
+        return
     }
     val scroll = rememberScrollState()
     LaunchedEffect(state.message) {
@@ -92,11 +101,12 @@ internal fun AccountRoute(
         }
         state.message?.takeUnless { it == AccountMessage.PROFILE_FAILED && state.profileStatus == ProfileStatus.FAILED }
             ?.let { AccountNotice(it) }
-        val identity = state.identity
         if (identity == null) {
             GuestAccountForm(town, state.busy, controller)
         } else {
             PersonalAccount(town, identity, state, controller)
+            if (canApply) BusinessEntry(town, enabled = !state.busy) { businessOpen = true }
+            else if (!identity.emailVerified) Text(stringResource(R.string.v2_business_verify_first), style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(
             onClick = onChangeTown,

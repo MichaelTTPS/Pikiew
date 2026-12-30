@@ -230,3 +230,72 @@ Validación:
 5. Con dos dispositivos de prueba de la misma cuenta, guardar en uno y actualizar
    Guardados en el otro. Retirar/caducar una ficha solo en Dev y comprobar
    eliminación de la referencia sin reabrir el contenido.
+
+
+## Alta comercial y revisión administrativa (piloto)
+
+Una solicitud privada por UID verificado y municipio activo. ID exacto
+`uid:municipioId` en `solicitudesComerciales`. El cliente puede leer directamente
+su propia solicitud (incluso si aún no existe) y crear solo con perfil existente,
+estado pendiente, nombre, categoría, dirección comercial, correo verificado
+igual al claim Auth, declaración de autorización y dos timestamps de servidor.
+No puede listar, cambiar, eliminar o aprobar ninguna solicitud. No se piden
+documentos de identidad, datos fiscales ni fotografías en este piloto.
+La declaración y el correo verificado **no prueban la titularidad del negocio**:
+el operador debe comprobar la autorización de forma independiente antes de aprobar.
+
+Desde Perfil > Mi comercio, la cuenta verificada puede enviar la solicitud y
+consultar su estado. Reintento por ID determinista; no se confirma un envío
+hasta leer desde servidor. La aprobación no publica nada. El revisor IAM
+inspecciona la solicitud, verifica el comercio y su representante fuera de la
+app, y decide mediante el script administrativo exclusivo de Dev. La aprobación
+comprueba el estado actual de Auth, el perfil, municipio activo y la versión de
+la solicitud, y escribe atómicamente el estado aprobado, una ficha con estado
+borrador y la membresía de propietario privada; crea ambos documentos solo si
+no existen. El rechazo solo cambia el estado. Ningún correo/UID se copia a la
+ficha pública. En esta fase las membresías, fichas y publicaciones siguen
+cerradas a escrituras de clientes. No hay panel comercial aún, ni reenvío tras
+rechazo; se diseñarán corrección, revocación, múltiples negocios, auditoría de
+operadores, conservación/eliminación y panel de moderación antes de producción.
+No usar esta herramienta Dev con información real.
+
+Validar primero las 18 pruebas de reglas (emulador), las pruebas Node
+`node --test scripts/review-dev-business.test.cjs` y la compilación Android.
+Desplegar reglas solo a Dev después de que pasen. Crear una solicitud sintética
+desde una cuenta de prueba verificada, con nombre DEMO y dirección ficticia.
+Comprobar que no es pública, que otro usuario no puede leerla y que reabrir
+la app devuelve el estado correcto.
+
+Para la revisión manual de ese dato sintético, en PowerShell (UID de la cuenta
+de prueba en Firebase Auth, no su correo):
+
+```powershell
+$uid = "<UID de prueba>"
+try {
+    $env:PIKIEW_ACCESS_TOKEN = gcloud.cmd auth print-access-token
+    if ($LASTEXITCODE -ne 0 -or -not $env:PIKIEW_ACCESS_TOKEN) { throw "Token no disponible" }
+    node scripts/review-dev-business.cjs --inspect --project pikiew-dev-michaelttps --uid $uid --town orduna
+    # Verifica localmente que es la solicitud DEMO. No compartas la salida privada.
+    # Cuando se haya revisado, copia updateTime exacto de la inspección:
+    # node scripts/review-dev-business.cjs --approve --project pikiew-dev-michaelttps --uid $uid --town orduna --reviewed-version "<updateTime>"
+    # Para rechazar en otra prueba independiente, sustituir --approve por --reject.
+} finally {
+    Remove-Item Env:\PIKIEW_ACCESS_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+El operador necesita permisos IAM para consultar Firebase Auth y Firestore y
+ejecutar commit; no usar claves privadas ni ampliar reglas del cliente. El
+script no verifica automáticamente legitimidad comercial, ni permite
+revertir/editar una decisión. Si falla tras commit, inspeccionar antes de
+reintentar. No ampliar permisos IAM sin revisión.
+
+### Futuro perfil institucional
+
+Una cuenta personal puede tener atribuciones comerciales o institucionales
+independientes. El Ayuntamiento no es un comercio ni un rol autoasignable:
+se verificará institución, representante autorizado y ámbito municipal mediante
+un flujo separado. Permisos mínimos para publicar agenda, avisos y servicios
+oficiales únicamente del municipio correspondiente, sin acceso general a datos
+de residentes, solicitudes privadas comerciales o moderación global. 
+Las rutas institucionales siguen denegadas hasta su implementación.

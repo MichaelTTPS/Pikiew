@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.pikiew.R
+import com.example.pikiew.v2.domain.BusinessApplicationRepository
 import com.example.pikiew.v2.domain.CatalogEntry
 import com.example.pikiew.v2.domain.CatalogKind
 import com.example.pikiew.v2.domain.LocalEvent
@@ -148,6 +149,7 @@ fun CatalogRoute(
     viewModel: CatalogViewModel,
     accountViewModel: AccountViewModel,
     favoritesViewModel: FavoritesViewModel,
+    businessRepository: BusinessApplicationRepository,
     onChangeTown: () -> Unit
 ) {
     val raw by viewModel.state.collectAsStateWithLifecycle()
@@ -381,7 +383,7 @@ fun CatalogRoute(
                     favoriteButton = favoriteButton
                 )
                 Destination.PROFILE -> AccountRoute(
-                    municipality, account, accountViewModel.controller, Modifier.weight(1f), onChangeTown
+                    municipality, account, accountViewModel.controller, businessRepository, Modifier.weight(1f), onChangeTown
                 )
             }
         }

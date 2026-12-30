@@ -60,8 +60,8 @@ before(async () => {
     for (const [path, data] of Object.entries(docs)) await setDoc(doc(db, path), data);
   });
   guest = env.unauthenticatedContext().firestore();
-  alice = env.authenticatedContext("vecino-a", {email_verified: true}).firestore();
-  bob = env.authenticatedContext("vecino-b", {email_verified: true}).firestore();
+  alice = env.authenticatedContext("vecino-a", {email_verified: true, email:"a@example.test"}).firestore();
+  bob = env.authenticatedContext("vecino-b", {email_verified: true, email:"b@example.test"}).firestore();
 });
 after(async () => { if (env) await env.cleanup(); });
 
@@ -238,4 +238,58 @@ test("privilegios comerciales y rutas históricas: cerrados hasta implementar au
   await assertFails(get(alice, "chats/chat-demo"));
   await assertFails(setDoc(doc(alice, "rutaDesconocida/documento"), {valor: true}));
   await assertFails(getDocsFromServer(query(collectionGroup(guest, "comercios"), where("estado", "==", "publicado"), limit(50))));
+});
+
+const application = (uid = "vecino-a", town = "orduna", email = "a@example.test") => ({
+  uid, municipioId:town, nombre:"DEMO Comercio", categoriaId:"otros",
+  direccion:"Dirección ficticia", contactoEmail:email, declaracionTitular:true,
+  estado:"pendiente", creadoEn:serverTimestamp(), actualizadoEn:serverTimestamp()
+});
+test("solicitudes: alta privada, ID determinista, correo verificado, una sola solicitud", async () => {
+  const path = "solicitudesComerciales/vecino-a:orduna";
+  const ref = doc(alice,path);
+  assert.equal((await assertSucceeds(get(alice,path))).exists(),false);
+  await assertFails(get(guest,path));
+  await assertFails(get(bob,path));
+  await assertSucceeds(setDoc(ref,application()));
+  assert.equal((await assertSucceeds(get(alice,path))).data().estado,"pendiente");
+  await assertFails(get(bob,path));
+  await assertFails(list(alice,"solicitudesComerciales",where("uid","==","vecino-a"),limit(10)));
+  await assertFails(setDoc(ref,application()));
+  await assertFails(updateDoc(ref,{estado:"aprobado",comercioId:"falso"}));
+  await assertFails(updateDoc(ref,{nombre:"Otro"}));
+  await assertFails(deleteDoc(ref));
+});
+test("solicitudes: rechaza identidad ajena, datos inválidos y escalada", async () => {
+  const ref=doc(bob,"solicitudesComerciales/vecino-b:orduna");
+  const good=application("vecino-b","orduna","b@example.test");
+  for (const bad of [
+    {...good, uid:"vecino-a"}, {...good, estado:"aprobado"}, {...good, rol:"admin"},
+    {...good, contactoEmail:"another@example.test"}, {...good, declaracionTitular:false},
+    {...good, categoriaId:"ayuntamiento"}, {...good, nombre:"a"},
+    {...good, direccion:"x"}, {...good, creadoEn:Timestamp.fromMillis(1)}
+  ]) await assertFails(setDoc(ref,bad));
+  await assertFails(setDoc(doc(bob,"solicitudesComerciales/otro-id"),good));
+  await assertFails(setDoc(doc(bob,"solicitudesComerciales/vecino-b:inactivo"),application("vecino-b","inactivo","b@example.test")));
+  const unverified=env.authenticatedContext("vecino-b",{email_verified:false,email:"b@example.test"}).firestore();
+  await assertFails(get(unverified,"solicitudesComerciales/vecino-b:orduna"));
+  await assertFails(setDoc(doc(unverified,"solicitudesComerciales/vecino-b:orduna"),good));
+  const noProfile=env.authenticatedContext("nuevo",{email_verified:true,email:"new@example.test"}).firestore();
+  await assertFails(setDoc(doc(noProfile,"solicitudesComerciales/nuevo:orduna"),application("nuevo","orduna","new@example.test")));
+  await assertSucceeds(setDoc(ref,good));
+});
+test("solicitudes: decisiones administrativas privadas y borrador sin publicación", async () => {
+  const path="solicitudesComerciales/vecino-b:orduna";
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    await updateDoc(doc(db,path),{estado:"aprobado",comercioId:"nuevo-demo",actualizadoEn:serverTimestamp()});
+    await setDoc(doc(db,"municipios/orduna/comercios/nuevo-demo"),{nombre:"DEMO",estado:"borrador"});
+    await setDoc(doc(db,"comercioMiembros/vecino-b:orduna"),{uid:"vecino-b",estado:"aprobado",comercioId:"nuevo-demo"});
+  });
+  assert.equal((await assertSucceeds(get(bob,path))).data().estado,"aprobado");
+  await assertFails(get(alice,path));
+  await assertFails(get(bob,"comercioMiembros/vecino-b:orduna"));
+  await assertFails(get(guest,"municipios/orduna/comercios/nuevo-demo"));
+  await assertFails(updateDoc(doc(bob,"municipios/orduna/comercios/nuevo-demo"),{estado:"publicado"}));
+  await assertFails(setDoc(doc(bob,"ayuntamientoMiembros/vecino-b:orduna"),{uid:"vecino-b",estado:"aprobado"}));
 });

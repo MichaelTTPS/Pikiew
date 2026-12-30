@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.pikiew.v2.data.FirebaseAccountRepository
+import com.example.pikiew.v2.data.FirestoreBusinessApplicationRepository
 import com.example.pikiew.v2.data.FirestoreCatalogRepository
 import com.example.pikiew.v2.data.FirestoreFavoritesRepository
 import com.example.pikiew.v2.data.FirestoreMunicipalityRepository
@@ -50,9 +51,10 @@ class MainActivity : ComponentActivity() {
         val accountViewModel = ViewModelProvider(this, factory)[AccountViewModel::class.java]
         val favoritesViewModel = ViewModelProvider(this, factory)[FavoritesViewModel::class.java]
         favoritesViewModel.observeAccount(accountViewModel.state)
+        val businessRepository = FirestoreBusinessApplicationRepository(FirebaseAuth.getInstance(), FirebaseFirestore.getInstance())
         setContent {
             PikiewV2Theme {
-                MunicipalityRoute(viewModel, catalogViewModel, accountViewModel, favoritesViewModel)
+                MunicipalityRoute(viewModel, catalogViewModel, accountViewModel, favoritesViewModel, businessRepository)
             }
         }
     }

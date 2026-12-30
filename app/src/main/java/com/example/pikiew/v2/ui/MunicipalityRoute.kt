@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.pikiew.R
+import com.example.pikiew.v2.domain.BusinessApplicationRepository
 import com.example.pikiew.v2.domain.Municipality
 import com.example.pikiew.v2.domain.matching
 import com.example.pikiew.v2.domain.selectedBy
@@ -56,13 +57,13 @@ import com.example.pikiew.v2.ui.catalog.CatalogViewModel
 import com.example.pikiew.v2.ui.favorites.FavoritesViewModel
 
 @Composable
-fun MunicipalityRoute(viewModel: MunicipalityViewModel, catalogViewModel: CatalogViewModel, accountViewModel: AccountViewModel, favoritesViewModel: FavoritesViewModel) {
+fun MunicipalityRoute(viewModel: MunicipalityViewModel, catalogViewModel: CatalogViewModel, accountViewModel: AccountViewModel, favoritesViewModel: FavoritesViewModel, businessRepository: BusinessApplicationRepository) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val ready = state as? MunicipalityState.Ready
     val chosen = ready?.selected
     if (ready != null && !ready.choosing && chosen != null) {
-        CatalogRoute(chosen, catalogViewModel, accountViewModel, favoritesViewModel, onChangeTown = {
+        CatalogRoute(chosen, catalogViewModel, accountViewModel, favoritesViewModel, businessRepository, onChangeTown = {
             catalogViewModel.clear()
             viewModel.changeMunicipality()
         })
